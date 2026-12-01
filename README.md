@@ -28,7 +28,7 @@ Ask several at once, and your agent sends each the same brief in parallel, compa
 
 > Ask gpt-6.2-sol and gpt-6-luna whether we should split this service, and tell me where they disagree.
 
-With [Cursor Delegate](https://github.com/andreilungeanu/cursor-delegate-mcp) or [Antigravity Delegate](https://github.com/andreilungeanu/agy-delegate-mcp) installed too, the same prompt reaches Grok, Composer or Gemini.
+With [Grok Delegate](https://github.com/andreilungeanu/grok-delegate-mcp) or [Antigravity Delegate](https://github.com/andreilungeanu/agy-delegate-mcp) installed too, the same prompt reaches Grok, Composer or Gemini.
 
 ## 🛠️ Hand off the work
 
@@ -62,7 +62,7 @@ Each plugin works on its own, and they are built to work together. Install the o
 ![A terminal recording of Claude Code asking Gemini Neon, Codex Sol 6.2 and Grok 4.7 why a repo prints "today 0": three delegate calls run as background tasks, the answers come back one by one, and Claude lists where the models agree and where they differ; Grok then builds the fix in the same session, and Claude confirms the new test fails on the old code and all four tests pass](assets/council.gif)
 
 - **Codex Delegate** (this one) — the OpenAI Codex CLI: GPT-6.2 Sol, GPT-6.2 Astra and the other Codex models
-- [Cursor Delegate](https://github.com/andreilungeanu/cursor-delegate-mcp) — Cursor's CLI agent: Grok 4.7, Composer 2.5
+- [Grok Delegate](https://github.com/andreilungeanu/grok-delegate-mcp) — the Grok Build CLI: Grok 4.7, Composer 2.5
 - [Antigravity Delegate](https://github.com/andreilungeanu/agy-delegate-mcp) — Google Antigravity's CLI: Gemini 4 Neon, Carbon and Hydrogen
 
 Model names are examples; each CLI offers what your account includes.
