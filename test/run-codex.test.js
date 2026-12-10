@@ -21,7 +21,7 @@ import {
 function fakeChild({ lines = [], exitCode = 0, writeResult } = {}) {
   const child = new EventEmitter();
   child.pid = 4242;
-  child.stdout = Readable.from(lines.map((l) => `${l}\n`));
+  child.stdout = Readable.from(lines.map((l) => `${typeof l === "string" ? l : JSON.stringify(l)}\n`));
   child.stderr = Readable.from([]);
   child.exitCode = null;
   child.signalCode = null;
@@ -31,6 +31,23 @@ function fakeChild({ lines = [], exitCode = 0, writeResult } = {}) {
     child.emit("close", exitCode);
   });
   return child;
+}
+
+/** An in-process Codex stand-in: prints `lines`, writes `finalMessage` when given, exits `exitCode`. */
+async function runLines(lines, { finalMessage, exitCode = 0, ...options } = {}) {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-run-"));
+  const resultFile = path.join(dir, "last.txt");
+  const writeResult = finalMessage === undefined ? undefined : () => writeFile(resultFile, finalMessage, "utf8");
+  return runCodexProcess({
+    command: "codex",
+    args: ["exec", "--json"],
+    cwd: dir,
+    resultFile,
+    spawnImpl: () => fakeChild({ lines, exitCode, writeResult }),
+    heartbeatMs: 0,
+    timeoutMs: 5000,
+    ...options,
+  });
 }
 
 test("readFinalResult accepts file only on completed exit 0", async () => {
@@ -60,29 +77,15 @@ test("readFinalResult treats a missing file as unavailable, with no extra warnin
 });
 
 test("runCodexProcess parses thread id and requires final file", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-run-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const spawnImpl = () =>
-    fakeChild({
-      lines: [
-        JSON.stringify({ type: "thread.started", thread_id: "tid-1" }),
-        JSON.stringify({ type: "turn.started" }),
-        JSON.stringify({ type: "turn.completed", usage: {} }),
-      ],
-      writeResult: () => writeFile(resultFile, "hello from codex", "utf8"),
-    });
-
   const progress = [];
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec", "--json"],
-    cwd: dir,
-    resultFile,
-    spawnImpl,
-    timeoutMs: 5000,
-    onProgress: (m) => progress.push(m),
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-1" },
+      { type: "turn.started" },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "hello from codex", onProgress: (m) => progress.push(m) }
+  );
 
   assert.equal(result.status, "completed");
   assert.equal(result.threadId, "tid-1");
@@ -91,8 +94,6 @@ test("runCodexProcess parses thread id and requires final file", async () => {
 });
 
 test("runCodexProcess announces each item once, on the event that starts it", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-progress-"));
-  const resultFile = path.join(dir, "last.txt");
   const command = {
     id: "i1",
     type: "command_execution",
@@ -102,44 +103,31 @@ test("runCodexProcess announces each item once, on the event that starts it", as
   const edit = {
     id: "i2",
     type: "file_change",
-    changes: [{ path: path.join(dir, "a.js"), kind: "add" }],
+    changes: [{ path: path.resolve("a.js"), kind: "add" }],
     status: "in_progress",
   };
 
-  const spawnImpl = () =>
-    fakeChild({
-      lines: [
-        JSON.stringify({ type: "turn.started" }),
-        JSON.stringify({ type: "item.started", item: command }),
-        JSON.stringify({ type: "item.completed", item: { ...command, status: "completed" } }),
-        JSON.stringify({ type: "item.started", item: edit }),
-        JSON.stringify({ type: "item.completed", item: { ...edit, status: "completed" } }),
-        JSON.stringify({ type: "turn.completed", usage: {} }),
-      ],
-      writeResult: () => writeFile(resultFile, "ok", "utf8"),
-    });
-
   const progress = [];
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec", "--json"],
-    cwd: dir,
-    resultFile,
-    spawnImpl,
-    timeoutMs: 5000,
-    onProgress: (m) => progress.push(m),
-  });
+  const result = await runLines(
+    [
+      { type: "turn.started" },
+      { type: "item.started", item: command },
+      { type: "item.completed", item: { ...command, status: "completed" } },
+      { type: "item.started", item: edit },
+      { type: "item.completed", item: { ...edit, status: "completed" } },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "ok", onProgress: (m) => progress.push(m) }
+  );
 
   assert.equal(result.status, "completed");
   assert.equal(progress.filter((m) => m === "running: npm test").length, 1);
   assert.equal(progress.filter((m) => m === "editing 1 file(s)").length, 1);
   // The completed event still has to do its bookkeeping.
-  assert.deepEqual(result.filesReportedByEditTools, [path.join(dir, "a.js")]);
+  assert.deepEqual(result.filesReportedByEditTools, [path.resolve("a.js")]);
 });
 
 test("a running command reaches progress on one line and uncut", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-runcmd-"));
-  const resultFile = path.join(dir, "last.txt");
   // The shape that made the old 120-char cut useless: on Windows the interpreter
   // path is the first ~50 characters of every command, so the part that says what
   // is actually running landed past the cut on every run.
@@ -152,23 +140,10 @@ test("a running command reaches progress on one line and uncut", async () => {
   };
 
   const progress = [];
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec", "--json"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({ type: "item.started", item: command }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "ok", "utf8"),
-      }),
-    timeoutMs: 5000,
-    onProgress: (m) => progress.push(m),
-  });
+  const result = await runLines(
+    [{ type: "turn.started" }, { type: "item.started", item: command }, { type: "turn.completed", usage: {} }],
+    { finalMessage: "ok", onProgress: (m) => progress.push(m) }
+  );
 
   assert.equal(result.status, "completed");
   const running = progress.find((m) => m.startsWith("running: "));
@@ -178,41 +153,25 @@ test("a running command reaches progress on one line and uncut", async () => {
 });
 
 test("runCodexProcess trips the startup deadline when Codex never speaks", async () => {
+  const { spawn } = await import("node:child_process");
   const dir = await mkdtemp(path.join(tmpdir(), "cdm-startup-"));
-  const resultFile = path.join(dir, "last.txt");
-
   let child;
-  const silentChild = () => {
-    child = new EventEmitter();
-    child.pid = 555;
-    child.stdout = new Readable({ read() {} });
-    child.stderr = new Readable({ read() {} });
-    child.exitCode = null;
-    child.signalCode = null;
-    return child;
-  };
 
   const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
+    command: process.execPath,
+    args: ["-e", "setInterval(() => {}, 1000)"],
     cwd: dir,
-    resultFile,
-    spawnImpl: silentChild,
-    // A real kill closes the process; this stands in for one that worked.
-    stopImpl: async () => {
-      child.exitCode = 1;
-      child.stdout.push(null);
-      child.emit("close", 1);
-      return true;
-    },
-    startupMs: 30,
+    resultFile: path.join(dir, "last.txt"),
+    spawnImpl: (...args) => (child = spawn(...args)),
+    startupMs: 300,
     heartbeatMs: 0,
     timeoutMs: 10_000,
   });
 
   assert.equal(result.reason, "startup-timeout");
   assert.equal(result.status, "interrupted");
-  assert.ok(result.warnings.some((w) => /no output within 30ms/.test(w)));
+  assert.ok(result.warnings.some((w) => /no output within 300ms/.test(w)));
+  assert.throws(() => process.kill(child.pid, 0), { code: "ESRCH" }, "the silent child outlived the stop");
 });
 
 // The grandchild holds Codex's stdout open past its exit, so the run settles a drain later.
@@ -398,52 +357,27 @@ test("a background process holding stdout does not hold the delegation", async (
 });
 
 test("a first event cancels the startup deadline", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-startup-ok-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [JSON.stringify({ type: "thread.started", thread_id: "tid-s" })],
-        writeResult: () => writeFile(resultFile, "ok", "utf8"),
-      }),
+  const result = await runLines([{ type: "thread.started", thread_id: "tid-s" }], {
+    finalMessage: "ok",
     startupMs: 10_000,
-    heartbeatMs: 0,
-    timeoutMs: 5000,
   });
 
   assert.equal(result.status, "completed");
 });
 
 test("a completed turn keeps its intermediate tool failures out of warnings", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-denied-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-d" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: { type: "command_execution", command: "npm test", exit_code: -1, status: "failed" },
-          }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "I ran the tests and they pass.", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-d" },
+      { type: "turn.started" },
+      {
+        type: "item.completed",
+        item: { type: "command_execution", command: "npm test", exit_code: -1, status: "failed" },
+      },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "I ran the tests and they pass." }
+  );
 
   assert.equal(result.status, "completed");
   // A command the agent worked around is not the run's outcome. Reporting each one
@@ -456,30 +390,18 @@ test("a completed turn keeps its intermediate tool failures out of warnings", as
 });
 
 test("a decline the agent recovered from stays out of a completed turn", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-declined-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-dec" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: { type: "command_execution", command: "mkdir out", status: "declined" },
-          }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "Created the directory.", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-dec" },
+      { type: "turn.started" },
+      {
+        type: "item.completed",
+        item: { type: "command_execution", command: "mkdir out", status: "declined" },
+      },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "Created the directory." }
+  );
 
   assert.equal(result.status, "completed");
   // The agent reports the calls it cannot route around; a decline it recovered from
@@ -491,29 +413,15 @@ test("a decline the agent recovered from stays out of a completed turn", async (
 });
 
 test("a run that broke still reports the calls that failed on the way down", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-brokenrun-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-broke" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: { type: "command_execution", command: "npm test", exit_code: -1, status: "failed" },
-          }),
-          JSON.stringify({ type: "turn.failed", error: { message: "capacity" } }),
-        ],
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines([
+    { type: "thread.started", thread_id: "tid-broke" },
+    { type: "turn.started" },
+    {
+      type: "item.completed",
+      item: { type: "command_execution", command: "npm test", exit_code: -1, status: "failed" },
+    },
+    { type: "turn.failed", error: { message: "capacity" } },
+  ]);
 
   assert.notEqual(result.status, "completed");
   assert.ok(
@@ -525,39 +433,27 @@ test("a run that broke still reports the calls that failed on the way down", asy
 });
 
 test("a red suite on a completed turn is not raised as a warning", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-redsuite-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-red" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: { type: "command_execution", command: "npx vitest run", status: "completed" },
-          }),
-          JSON.stringify({
-            type: "item.completed",
-            item: {
-              type: "command_execution",
-              command: "npx tsc --noEmit",
-              exit_code: 2,
-              status: "failed",
-            },
-          }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "5 of 6 tests fail; here is why.", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-red" },
+      { type: "turn.started" },
+      {
+        type: "item.completed",
+        item: { type: "command_execution", command: "npx vitest run", status: "completed" },
+      },
+      {
+        type: "item.completed",
+        item: {
+          type: "command_execution",
+          command: "npx tsc --noEmit",
+          exit_code: 2,
+          status: "failed",
+        },
+      },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "5 of 6 tests fail; here is why." }
+  );
 
   assert.equal(result.status, "completed");
   // A red type-check is the normal outcome of work in progress, not the run's verdict.
@@ -568,29 +464,17 @@ test("a red suite on a completed turn is not raised as a warning", async () => {
 });
 
 test("an unsuccessful run never promotes streamed narration to result", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-narration-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-s" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: { type: "agent_message", text: "Halfway through the refactor." },
-          }),
-        ],
-        exitCode: 1,
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-s" },
+      { type: "turn.started" },
+      {
+        type: "item.completed",
+        item: { type: "agent_message", text: "Halfway through the refactor." },
+      },
+    ],
+    { exitCode: 1 }
+  );
 
   // Narration is a mid-turn breadcrumb, never an answer. Resume reads the real
   // session history; a half-truth in `result` is progress mistaken for outcome.
@@ -601,22 +485,7 @@ test("an unsuccessful run never promotes streamed narration to result", async ()
 });
 
 test("the run result carries no internal-only fields", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-shape-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [JSON.stringify({ type: "thread.started", thread_id: "tid-shape" })],
-        writeResult: () => writeFile(resultFile, "ok", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines([{ type: "thread.started", thread_id: "tid-shape" }], { finalMessage: "ok" });
 
   assert.equal(result.status, "completed");
   // These stayed in the return long after their last production reader went
@@ -629,58 +498,32 @@ test("the run result carries no internal-only fields", async () => {
 });
 
 test("an authoritative final file wins over streamed narration", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-nofall-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: { type: "agent_message", text: "thinking out loud" },
-          }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "FINAL ANSWER", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "turn.started" },
+      {
+        type: "item.completed",
+        item: { type: "agent_message", text: "thinking out loud" },
+      },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "FINAL ANSWER" }
+  );
 
   assert.equal(result.result, "FINAL ANSWER");
   assert.equal("resultSource" in result, false);
 });
 
 test("a completed process with a missing final file fails with result-unavailable", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-missing-final-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-missing" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: { type: "agent_message", text: "the only available answer" },
-          }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines([
+    { type: "thread.started", thread_id: "tid-missing" },
+    { type: "turn.started" },
+    {
+      type: "item.completed",
+      item: { type: "agent_message", text: "the only available answer" },
+    },
+    { type: "turn.completed", usage: {} },
+  ]);
 
   // Exit 0 with no file is the CLI failing its output contract.
   // Completed must mean the authoritative file was read.
@@ -692,25 +535,10 @@ test("a completed process with a missing final file fails with result-unavailabl
 });
 
 test("a present but empty final file is a completed result", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-empty-final-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-empty" }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [{ type: "thread.started", thread_id: "tid-empty" }, { type: "turn.completed", usage: {} }],
+    { finalMessage: "" }
+  );
 
   // The file is authoritative and emptiness is an answer, not a failure.
   assert.equal(result.status, "completed");
@@ -745,23 +573,16 @@ test("readUsage keeps only the counts Codex actually reported", () => {
 });
 
 test("resumed CLI totals retain their thread scope in the process result", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-usage-"));
-  const resultFile = path.join(dir, "last.txt");
   // Captured from an initial turn and its resume: the second turn itself used
   // 12602 input / 52 output, but Codex emitted the thread's cumulative totals.
   for (const [input, output] of [[44007, 944], [56609, 996]]) {
-    const result = await runCodexProcess({
-      command: "codex",
-      args: [],
-      resultFile,
-      spawnImpl: () => fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "same-thread" }),
-          JSON.stringify({ type: "turn.completed", usage: { input_tokens: input, output_tokens: output } }),
-        ],
-        writeResult: () => writeFile(resultFile, "done"),
-      }),
-    });
+    const result = await runLines(
+      [
+        { type: "thread.started", thread_id: "same-thread" },
+        { type: "turn.completed", usage: { input_tokens: input, output_tokens: output } },
+      ],
+      { finalMessage: "done" }
+    );
     assert.equal(result.status, "completed");
     assert.deepEqual(result.usage, { scope: "thread", inputTokens: input, outputTokens: output });
   }
@@ -804,8 +625,6 @@ test("describeNonSuccessfulItem names the server, tool and error of an MCP call"
 });
 
 test("an MCP call is announced once, by server and tool", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-mcp-progress-"));
-  const resultFile = path.join(dir, "last.txt");
   const call = {
     id: "m1",
     type: "mcp_tool_call",
@@ -816,24 +635,15 @@ test("an MCP call is announced once, by server and tool", async () => {
   };
 
   const progress = [];
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec", "--json"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({ type: "item.started", item: call }),
-          JSON.stringify({ type: "item.completed", item: { ...call, status: "completed" } }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "ok", "utf8"),
-      }),
-    timeoutMs: 5000,
-    onProgress: (m) => progress.push(m),
-  });
+  const result = await runLines(
+    [
+      { type: "turn.started" },
+      { type: "item.started", item: call },
+      { type: "item.completed", item: { ...call, status: "completed" } },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "ok", onProgress: (m) => progress.push(m) }
+  );
 
   assert.equal(result.status, "completed");
   assert.equal(progress.filter((m) => m === "mcp: exa/web_search_exa").length, 1);
@@ -899,56 +709,34 @@ test("meaningfulStderr drops the benign stdin notice and keeps the rest", () => 
 });
 
 test("runCodexProcess surfaces the reason from a turn.failed event", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-err-"));
-  const resultFile = path.join(dir, "last.txt");
   const detail = JSON.stringify({ error: { message: "model rejected the request" } });
 
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-e" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({ type: "error", message: detail }),
-          JSON.stringify({ type: "turn.failed", error: { message: detail } }),
-        ],
-        exitCode: 1,
-      }),
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-e" },
+      { type: "turn.started" },
+      { type: "error", message: detail },
+      { type: "turn.failed", error: { message: detail } },
+    ],
+    { exitCode: 1 }
+  );
 
   assert.equal(result.status, "failed");
   assert.ok(result.warnings.some((w) => w === "Codex error: model rejected the request"));
 });
 
 test("a retry notice the run got past stays out of a completed turn", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-retry-ok-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-retry" }),
-          JSON.stringify({ type: "turn.started" }),
-          // Codex streams its reconnects as error events with no flag to tell them
-          // from a verdict; the turn.completed after them is what says it recovered.
-          JSON.stringify({ type: "error", message: "Reconnecting... 2/5 (stream disconnected)" }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "done", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-retry" },
+      { type: "turn.started" },
+      // Codex streams its reconnects as error events with no flag to tell them
+      // from a verdict; the turn.completed after them is what says it recovered.
+      { type: "error", message: "Reconnecting... 2/5 (stream disconnected)" },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "done" }
+  );
 
   assert.equal(result.status, "completed");
   assert.ok(
@@ -958,28 +746,17 @@ test("a retry notice the run got past stays out of a completed turn", async () =
 });
 
 test("the reason a turn failed outranks the retry notices before it", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-retry-fail-"));
-  const resultFile = path.join(dir, "last.txt");
   const verdict = JSON.stringify({ error: { message: "capacity exhausted until 14:00" } });
 
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-retry-fail" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({ type: "error", message: "Reconnecting... 2/5 (stream disconnected)" }),
-          JSON.stringify({ type: "turn.failed", error: { message: verdict } }),
-        ],
-        exitCode: 1,
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-retry-fail" },
+      { type: "turn.started" },
+      { type: "error", message: "Reconnecting... 2/5 (stream disconnected)" },
+      { type: "turn.failed", error: { message: verdict } },
+    ],
+    { exitCode: 1 }
+  );
 
   assert.equal(result.status, "failed");
   assert.ok(
@@ -990,27 +767,15 @@ test("the reason a turn failed outranks the retry notices before it", async () =
 });
 
 test("without a turn verdict, the last error event is the one reported", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-last-err-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-last-err" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({ type: "error", message: "Reconnecting... 1/5 (stream disconnected)" }),
-          JSON.stringify({ type: "error", message: "stream closed by server" }),
-        ],
-        exitCode: 1,
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-last-err" },
+      { type: "turn.started" },
+      { type: "error", message: "Reconnecting... 1/5 (stream disconnected)" },
+      { type: "error", message: "stream closed by server" },
+    ],
+    { exitCode: 1 }
+  );
 
   assert.equal(result.status, "failed");
   assert.ok(result.warnings.some((w) => w === "Codex error: stream closed by server"));
@@ -1018,32 +783,21 @@ test("without a turn verdict, the last error event is the one reported", async (
 });
 
 test("a notice Codex raised reaches warnings once, on a completed turn too", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-notice-"));
-  const resultFile = path.join(dir, "last.txt");
   const notice = { id: "item_0", type: "error", message: "model rerouted: gpt-6-sol -> gpt-6-luna (capacity)" };
 
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-notice" }),
-          // Announced twice like every item, and once more under a second id: the
-          // text is what the caller acts on, so the text is what is kept once.
-          JSON.stringify({ type: "item.started", item: notice }),
-          JSON.stringify({ type: "item.completed", item: notice }),
-          JSON.stringify({ type: "item.completed", item: { ...notice, id: "item_1" } }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "done", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-notice" },
+      // Announced twice like every item, and once more under a second id: the
+      // text is what the caller acts on, so the text is what is kept once.
+      { type: "item.started", item: notice },
+      { type: "item.completed", item: notice },
+      { type: "item.completed", item: { ...notice, id: "item_1" } },
+      { type: "turn.started" },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "done" }
+  );
 
   assert.equal(result.status, "completed");
   assert.deepEqual(result.warnings, [
@@ -1052,25 +806,10 @@ test("a notice Codex raised reaches warnings once, on a completed turn too", asy
 });
 
 test("runCodexProcess non-zero exit yields failed without final message", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-nz-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-nz" }),
-          JSON.stringify({ type: "turn.started" }),
-        ],
-        exitCode: 2,
-        writeResult: () => writeFile(resultFile, "should be ignored", "utf8"),
-      }),
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [{ type: "thread.started", thread_id: "tid-nz" }, { type: "turn.started" }],
+    { exitCode: 2, finalMessage: "should be ignored" }
+  );
 
   assert.equal(result.status, "failed");
   assert.equal(result.exitCode, 2);
@@ -1106,53 +845,25 @@ test("exit 0 while turn still in_progress is not completed", async () => {
 });
 
 test("turn.completed with non-zero exit refuses final file contents", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-exitnz-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "t-nz" }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        exitCode: 3,
-        writeResult: () => writeFile(resultFile, "LOOKS_FINAL_BUT_EXIT_BAD", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [{ type: "thread.started", thread_id: "t-nz" }, { type: "turn.completed", usage: {} }],
+    { exitCode: 3, finalMessage: "LOOKS_FINAL_BUT_EXIT_BAD" }
+  );
 
   assert.equal(result.status, "failed");
   assert.equal(result.result, "");
 });
 
 test("malformed JSONL lines are ignored; later valid events still apply", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-junk-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          "this is not json",
-          "{broken",
-          JSON.stringify({ type: "thread.started", thread_id: "t-junk" }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "ok", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      "this is not json",
+      "{broken",
+      { type: "thread.started", thread_id: "t-junk" },
+      { type: "turn.completed", usage: {} },
+    ],
+    { finalMessage: "ok" }
+  );
 
   assert.equal(result.threadId, "t-junk");
   assert.equal(result.status, "completed");
@@ -1160,68 +871,30 @@ test("malformed JSONL lines are ignored; later valid events still apply", async 
 });
 
 test("onProgress throwing must not crash the run", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-prog-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    onProgress: () => {
-      throw new Error("progress sink exploded");
-    },
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "t-prog" }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "survived", "utf8"),
-      }),
-    heartbeatMs: 0,
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [{ type: "thread.started", thread_id: "t-prog" }, { type: "turn.completed", usage: {} }],
+    {
+      finalMessage: "survived",
+      onProgress: () => {
+        throw new Error("progress sink exploded");
+      },
+    }
+  );
 
   assert.equal(result.status, "completed");
   assert.equal(result.result, "survived");
 });
 
 test("runCodexProcess turn.failed yields failed status", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-tf-"));
-  const resultFile = path.join(dir, "last.txt");
-
   const progress = [];
-  const spawnImpl = () => {
-    const child = new EventEmitter();
-    child.pid = 4242;
-    const payload = [
-      JSON.stringify({ type: "thread.started", thread_id: "tid-fail" }),
-      JSON.stringify({ type: "turn.started" }),
-      JSON.stringify({ type: "turn.failed", error: { message: "boom" } }),
-    ].join("\n") + "\n";
-    child.stdout = Readable.from([payload]);
-    child.stderr = Readable.from([]);
-    child.exitCode = null;
-    child.signalCode = null;
-    child.stdout.on("end", () => {
-      setImmediate(() => {
-        child.exitCode = 1;
-        child.emit("close", 1);
-      });
-    });
-    return child;
-  };
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl,
-    timeoutMs: 5000,
-    onProgress: (m) => progress.push(m),
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-fail" },
+      { type: "turn.started" },
+      { type: "turn.failed", error: { message: "boom" } },
+    ],
+    { exitCode: 1, onProgress: (m) => progress.push(m) }
+  );
 
   assert.equal(result.status, "failed");
   assert.ok(progress.includes("turn failed"));
@@ -1338,37 +1011,27 @@ test("runCodexProcess removes abort listener after a spawn error", async () => {
 });
 
 test("runCodexProcess collects file_change paths", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-fc-"));
-  const resultFile = path.join(dir, "last.txt");
-  const absA = path.join(dir, "a.txt");
-  const absB = path.join(dir, "b.txt");
+  const absA = path.resolve("a.txt");
+  const absB = path.resolve("b.txt");
 
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "thread.started", thread_id: "tid-fc" }),
-          JSON.stringify({ type: "turn.started" }),
-          JSON.stringify({
-            type: "item.completed",
-            item: {
-              type: "file_change",
-              changes: [
-                { path: absA, kind: "add" },
-                { path: absB, kind: "update" },
-              ],
-            },
-          }),
-          JSON.stringify({ type: "turn.completed" }),
-        ],
-        writeResult: () => writeFile(resultFile, "ok", "utf8"),
-      }),
-    timeoutMs: 5000,
-  });
+  const result = await runLines(
+    [
+      { type: "thread.started", thread_id: "tid-fc" },
+      { type: "turn.started" },
+      {
+        type: "item.completed",
+        item: {
+          type: "file_change",
+          changes: [
+            { path: absA, kind: "add" },
+            { path: absB, kind: "update" },
+          ],
+        },
+      },
+      { type: "turn.completed" },
+    ],
+    { finalMessage: "ok" }
+  );
 
   assert.equal(result.status, "completed");
   assert.deepEqual(result.filesReportedByEditTools.sort(), [absA, absB].sort());
@@ -1377,29 +1040,15 @@ test("runCodexProcess collects file_change paths", async () => {
 // Codex announces a file_change twice; the deduplication Set keeps each path
 // once, and with the count cap gone there is no second behavior to check.
 test("a path announced in both events is still reported exactly once", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-cap-"));
-  const resultFile = path.join(dir, "last.txt");
   const item = {
     type: "file_change",
     changes: Array.from({ length: 501 }, (_, i) => ({ path: `f${i}.txt` })),
   };
 
-  const out = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl: () =>
-      fakeChild({
-        lines: [
-          JSON.stringify({ type: "item.started", item }),
-          JSON.stringify({ type: "item.completed", item }),
-          JSON.stringify({ type: "turn.completed", usage: {} }),
-        ],
-        writeResult: () => writeFile(resultFile, "ok", "utf8"),
-      }),
-    heartbeatMs: 0,
-  });
+  const out = await runLines(
+    [{ type: "item.started", item }, { type: "item.completed", item }, { type: "turn.completed", usage: {} }],
+    { finalMessage: "ok" }
+  );
 
   assert.equal(out.filesReportedByEditTools.length, 501);
 });
@@ -1701,43 +1350,38 @@ test("an error on stdout or stderr does not take the server down", async () => {
   assert.equal(out.exitCode, 0);
 });
 
-/**
- * 'exit' means the process is gone; 'close' waits for the pipes. Between them the run
- * is finished but still draining, and a cancel landing in that window used to be read
- * as if it had interrupted the run.
- */
-function exitThenClose({ resultFile, gapMs = 30 }) {
-  const child = new EventEmitter();
-  child.pid = 4242;
-  child.exitCode = null;
-  child.signalCode = null;
-  child.stdout = Readable.from([`${JSON.stringify({ type: "turn.completed" })}\n`]);
-  child.stderr = Readable.from([]);
-  const exited = new Promise((resolve) => {
-    queueMicrotask(async () => {
-      await writeFile(resultFile, "DONE", "utf8");
-      child.exitCode = 0;
-      child.emit("exit", 0);
-      resolve();
-      setTimeout(() => child.emit("close", 0), gapMs);
-    });
-  });
-  return { child, exited };
-}
-
+// The drain runs from 'exit' to 'close'. The child writes only once spawned, since the run
+// deletes the result file before it spawns, and 'close' waits for the cancel.
 test("a cancel during the drain does not discard a result the child already wrote", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "cdm-late-cancel-"));
   const resultFile = path.join(dir, "last.txt");
-  const { child, exited } = exitThenClose({ resultFile });
   const controller = new AbortController();
-  exited.then(() => controller.abort());
+  let child;
 
   const out = await runCodexProcess({
     command: "/bin/codex",
     args: [],
     resultFile,
     signal: controller.signal,
-    spawnImpl: () => child,
+    spawnImpl: () => {
+      child = new EventEmitter();
+      child.pid = 4242;
+      child.exitCode = null;
+      child.signalCode = null;
+      child.stdout = Readable.from([`${JSON.stringify({ type: "turn.completed" })}\n`]);
+      child.stderr = Readable.from([]);
+      writeFile(resultFile, "DONE", "utf8").then(() => {
+        child.exitCode = 0;
+        child.emit("exit", 0);
+      });
+      return child;
+    },
+    // Deferred past the outcome the run reads on exit.
+    onExit: () =>
+      setImmediate(() => {
+        controller.abort();
+        child.emit("close", 0);
+      }),
     stopImpl: async () => true,
   });
 
@@ -1747,9 +1391,8 @@ test("a cancel during the drain does not discard a result the child already wrot
   assert.equal(out.result, "DONE");
 });
 
-// The only test here that spawns a real process tree. Everything else injects
-// spawnImpl or stopImpl, which records the call and cannot notice that
-// `detached` was dropped from the spawn or that the kill never reached the group.
+// A real process tree: an injected spawnImpl or stopImpl cannot notice that `detached` was
+// dropped from the spawn or that the kill never reached the group.
 test("cancelling a live run kills the tree Codex started, not just Codex", async () => {
   const { spawn } = await import("node:child_process");
   const { existsSync, readFileSync } = await import("node:fs");
