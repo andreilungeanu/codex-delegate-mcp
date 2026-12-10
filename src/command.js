@@ -132,9 +132,8 @@ function buildInitialArgs(request, { resultFile, outputSchemaFile }) {
 }
 
 function buildResumeArgs(request, { resultFile, outputSchemaFile }) {
-  // `codex exec resume` has no --cd: the turn runs wherever the child is spawned,
-  // which is why delegate.js spawns it in request.workspace and why the workspace
-  // has to be the one the thread started in, not whatever this server sits on.
+  // `codex exec resume` has no --cd: CLI 0.172.0+ runs the turn in the thread's saved
+  // directory, earlier CLIs in the child's cwd, which delegate.js sets to request.workspace.
   const args = [
     "exec",
     "resume",

@@ -1968,3 +1968,23 @@ test("a JSONL event does disarm the startup deadline", async () => {
   assert.equal(out.status, "completed");
   assert.equal(out.result, "done");
 });
+
+test("a failed run's stderr warning leaves out the untrusted-config notice and keeps the error", async () => {
+  const { spawn } = await import("node:child_process");
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-untrusted-"));
+  const notice =
+    "warning: Untrusted project-local configuration is disabled. Run `codex exec --trust` to allow project configuration and MCP servers for this and future chats in the project, including MCP commands outside the sandbox. Explicitly untrusted projects must have their trust setting updated first.";
+
+  const out = await runCodexProcess({
+    command: process.execPath,
+    args: ["-e", "process.stderr.write(process.argv[1] + '\\nerror: config.toml is invalid\\n'); process.exit(1);", notice],
+    cwd: dir,
+    resultFile: path.join(dir, "last.txt"),
+    spawnImpl: spawn,
+    heartbeatMs: 0,
+    timeoutMs: 8000,
+  });
+
+  assert.equal(out.status, "failed");
+  assert.equal(out.warnings.find((w) => w.startsWith("stderr:")), "stderr: error: config.toml is invalid");
+});

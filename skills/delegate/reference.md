@@ -34,8 +34,9 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 
 ## Resume
 
-Pass the `workspace` the thread started in: `codex exec resume` has no `--cd`, so the turn runs
-wherever the child is spawned. A `review`, or a run that failed before Codex published a thread,
+Pass the `workspace` the thread started in. On CLI 0.172.0 and later the resumed turn runs in
+that directory whatever `workspace` names, and `filesReportedByEditTools` stays relative to the
+`workspace` passed. A `review`, or a run that failed before Codex published a thread,
 cannot be resumed; rerun it instead. For a `delegate` run as an MCP task, the task id works as
 `resumeThreadId` while this server process runs. IDs beginning with `-` are rejected.
 

@@ -563,13 +563,16 @@ export function describeNonSuccessfulItem(item) {
   return `${label}${status}${exit}${error ? `: ${error}` : ""}`;
 }
 
-/** Codex has printed this while reading a piped prompt; it is not a diagnosis. */
-const BENIGN_STDERR = /^Reading additional input from stdin\.\.\.$/;
+/** Codex prints these on runs that succeed too: a piped prompt, and project-local config skipped in an untrusted project. */
+const BENIGN_STDERR = [
+  /^Reading additional input from stdin\.\.\.$/,
+  /^warning: Untrusted project-local configuration is disabled\. Run `codex exec --trust` /,
+];
 
 export function meaningfulStderr(stderr) {
   return String(stderr || "")
     .split(/\r?\n/)
-    .filter((line) => !BENIGN_STDERR.test(line.trim()))
+    .filter((line) => !BENIGN_STDERR.some((pattern) => pattern.test(line.trim())))
     .join("\n");
 }
 

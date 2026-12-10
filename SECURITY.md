@@ -8,16 +8,12 @@ every mode — `agent`, `plan`, `ask` and `review`.
 
 Delegated tasks can create, modify, or delete files anywhere your user account can reach, and
 reach the network. `webSearch: false` turns off Codex's web search tool only; the worker's
-shell has network access regardless. Codex's sandbox modes are not used: on Windows they run
-commands under a restricted token that cannot start child processes, so tests and build tools
-fail under them.
+shell has network access regardless. Codex's sandbox modes are not used.
 
-Every run into a git repository records that repository's root as a trusted project in
-`~/.codex/config.toml`. That is Codex's own bookkeeping for a session with full access, and it
-outlives the run: your later interactive Codex sessions in that repository skip the trust prompt
-and load its `.codex/config.toml`, hooks and rules. The delegated run itself takes its settings
-from this bridge's flags alone — `--ignore-user-config` skips the workspace's project config
-along with your user config.
+Every run passes `--ignore-user-config`, which skips `~/.codex/config.toml` (auth still comes
+from `CODEX_HOME`), and `--disable hooks`. It does not pass `--trust` or `--ignore-rules`. On
+Codex CLI 0.175.0 a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex
+skips the repository's `.codex/config.toml` because the project is untrusted.
 
 Treat every `delegate` call like handing an engineer a shell on your machine.
 Your MCP host (Claude Code, etc.) is the orchestrator: it should scope the brief, then review
