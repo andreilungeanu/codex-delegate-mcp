@@ -224,10 +224,10 @@ function toExitCode(value) {
 }
 
 // A malformed or non-positive value falls back to the default, so a blank var (Number("") is 0)
-// cannot arm a zero-length deadline.
+// cannot arm a zero-length deadline. Node fires a delay above 2^31-1 ms after 1 ms, hence the clamp.
 export function envMs(raw, fallback) {
   const value = Number(raw);
-  return Number.isFinite(value) && value > 0 ? value : fallback;
+  return Number.isFinite(value) && value > 0 ? Math.min(value, 2 ** 31 - 1) : fallback;
 }
 
 /**

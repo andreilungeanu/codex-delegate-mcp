@@ -797,6 +797,30 @@ test("a malformed or non-positive timeout knob falls back to its default", () =>
   assert.equal(envMs("250", 5000), 250);
 });
 
+test("a timeout knob above Node's timer limit is clamped to it", () => {
+  assert.equal(envMs("2147483647", 5000), 2_147_483_647);
+  assert.equal(envMs("3000000000", 5000), 2_147_483_647);
+});
+
+test("a run with both timeout knobs above Node's timer limit completes", async () => {
+  const codex = await recordingCodex();
+  try {
+    const result = await executeDelegate(
+      { spec: "x", mode: "ask", workspace: process.cwd() },
+      {
+        env: { CODEX_DELEGATE_HARD_CAP_MS: "3000000000", CODEX_DELEGATE_STARTUP_MS: "3000000000" },
+        operationRegistry: createOperationRegistry(),
+        readCatalog: async () => CATALOG,
+        resolve: codex.resolve,
+        runProcess: (opts) => runCodexProcess({ ...opts, heartbeatMs: 0, drainMs: 60 }),
+      }
+    );
+    assert.equal(result.status, "completed", JSON.stringify(result));
+  } finally {
+    await rm(codex.dir, { recursive: true, force: true });
+  }
+});
+
 test("the delegation id is announced before the run and returned with it", async () => {
   const progress = [];
   const result = await executeDelegate(
