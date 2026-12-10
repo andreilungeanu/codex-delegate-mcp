@@ -96,10 +96,52 @@ test("describeUsage warns on a window at 80% and on a reached limit", () => {
   assert.deepEqual(near, ["Codex 5h usage is at 80%; it resets at 2026-11-25T17:17:11.000Z."]);
 
   const reached = [];
-  const out = describeUsage(rateLimits({ secondary: 100, reached: "weekly", allowed: false }), reached);
-  assert.equal(out.limitReached, "weekly");
+  const out = describeUsage(rateLimits({ secondary: 100, reached: "rate_limit_reached", allowed: false, resetCredits: 0 }), reached);
+  assert.equal(out.limitReached, "rate_limit_reached");
   assert.deepEqual(reached, [
-    "Codex reports its weekly limit reached; delegations fail until it resets (2026-12-01T19:02:35.000Z).",
+    "Codex usage limit reached (7d window); delegations fail until it resets at 2026-12-01T19:02:35.000Z.",
+  ]);
+});
+
+// A free-plan answer measured on CLI 0.171.0: one 30-day window, no secondary.
+test("describeUsage names the full window and an available usage reset", () => {
+  const warnings = [];
+  const out = describeUsage({
+    ordinaryUsageAllowed: false,
+    rateLimits: {
+      primary: { usedPercent: 100, windowDurationMins: 43200, resetsAt: 1798208152 },
+      secondary: null,
+      credits: { hasCredits: false, unlimited: false, balance: null },
+      planType: "free",
+      rateLimitReachedType: "rate_limit_reached",
+    },
+    rateLimitResetCredits: { availableCount: 1, credits: [] },
+  }, warnings);
+  assert.deepEqual(out, {
+    plan: "free",
+    windows: [{ window: "30d", usedPercent: 100, resetsAt: "2026-12-25T14:15:52.000Z" }],
+    limitReached: "rate_limit_reached",
+    resetCredits: 1,
+  });
+  assert.deepEqual(warnings, [
+    "Codex usage limit reached (30d window); delegations fail until it resets at 2026-12-25T14:15:52.000Z. 1 usage reset is available in Codex.",
+  ]);
+});
+
+test("describeUsage names every full window and the latest reset", () => {
+  const warnings = [];
+  describeUsage(rateLimits({ primary: 100, secondary: 100, reached: "rate_limit_reached", resetCredits: 2 }), warnings);
+  assert.deepEqual(warnings, [
+    "Codex usage limit reached (5h, 7d windows); delegations fail until it resets at 2026-12-01T19:02:35.000Z. 2 usage resets are available in Codex.",
+  ]);
+});
+
+test("describeUsage says depleted workspace credits wait on credits, not a reset", () => {
+  const warnings = [];
+  const out = describeUsage(rateLimits({ reached: "workspace_member_credits_depleted", allowed: false }), warnings);
+  assert.equal(out.limitReached, "workspace_member_credits_depleted");
+  assert.deepEqual(warnings, [
+    "Codex workspace credits are depleted; delegations fail until the workspace adds credits.",
   ]);
 });
 

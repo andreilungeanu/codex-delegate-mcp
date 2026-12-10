@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import process from "node:process";
+import { mkdtemp } from "./fixtures/temp-dir.mjs";
 import { runDoctor } from "../src/doctor.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
 import { VERSION } from "../src/version.js";
@@ -40,6 +45,11 @@ test("doctor reports a resolved CLI, login and workspace, and no section it has 
   assert.deepEqual(Object.keys(out), ["plugin", "client", "agent", "auth", "workspace", "warnings"]);
 });
 
+test("doctor reads the plugin version fresh rather than from a load-time constant", async () => {
+  const out = await runDoctor(options({ readVersion: () => "9.9.9-fresh" }));
+  assert.equal(out.plugin.version, "9.9.9-fresh");
+});
+
 test("doctor flags a workspace that is not there", async () => {
   const out = await runDoctor(options({ workspace: "/no/such/workspace" }));
 
@@ -52,7 +62,7 @@ test("doctor surfaces a resolution failure instead of throwing", async () => {
   const out = await runDoctor(
     options({
       resolve: () => {
-        const err = new Error("Codex CLI not found.");
+        const err = new Error("Codex CLI not found. Install Codex, or set CODEX_DELEGATE_COMMAND to an absolute binary path.");
         err.code = "not_found";
         throw err;
       },
@@ -63,7 +73,26 @@ test("doctor surfaces a resolution failure instead of throwing", async () => {
   assert.equal(out.agent.code, "not_found");
   assert.match(out.agent.error, /not found/);
   assert.deepEqual(out.auth, { status: "unknown" });
-  assert.match(out.warnings.join("\n"), /Codex CLI not found/);
+  assert.deepEqual(out.warnings, [
+    "Codex CLI not found. Install Codex, or set CODEX_DELEGATE_COMMAND to an absolute binary path.",
+  ]);
+});
+
+// On Windows the pinned binary is a .cmd shim to a script, since node cannot spawn a bare script.
+test("a CODEX_DELEGATE_COMMAND that fails --version reads as a failed probe, not a missing CLI", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-doctor-pin-"));
+  let pinned = path.join(dir, "codex");
+  if (process.platform === "win32") {
+    await writeFile(path.join(dir, "codex.js"), "process.exit(1)", "utf8");
+    pinned = path.join(dir, "codex.cmd");
+    await writeFile(pinned, '@node "%~dp0\\codex.js" %*\r\n', "utf8");
+  } else {
+    await writeFile(pinned, "#!/bin/sh\nexit 1\n", { encoding: "utf8", mode: 0o755 });
+  }
+  const out = await runDoctor({ workspace: process.cwd(), env: { ...process.env, CODEX_DELEGATE_COMMAND: pinned }, readUsage: async () => null });
+
+  assert.equal(out.agent.code, "override_probe_failed");
+  assert.deepEqual(out.warnings, [`Codex CLI did not answer --version: ${out.agent.error}`]);
 });
 
 test("doctor keeps the resolver's notes even when resolution failed", async () => {

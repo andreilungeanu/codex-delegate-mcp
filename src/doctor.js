@@ -7,7 +7,7 @@ import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "./command.js";
 import { readModelCatalog, modelEfforts } from "./model-catalog.js";
 import { readRateLimits, describeUsage } from "./account.js";
 import { isGitRepo } from "./git-preflight.js";
-import { VERSION } from "./version.js";
+import { readPackageVersion } from "./version.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -15,6 +15,9 @@ const execFileAsync = promisify(execFile);
 const ENV_KNOBS = ["CODEX_DELEGATE_COMMAND", "CODEX_DELEGATE_STARTUP_MS", "CODEX_DELEGATE_HARD_CAP_MS"];
 
 const PROBE_TIMEOUT_MS = 8000;
+
+/** The resolver raises these before it runs a binary; any other resolve error came from one that exists. */
+const NOT_FOUND_CODES = new Set(["not_found", "override_missing", "override_not_absolute"]);
 
 /**
  * @param {{
@@ -25,6 +28,7 @@ const PROBE_TIMEOUT_MS = 8000;
  *   getClientInfo?: any,
  *   execFileImpl?: any,
  *   readUsage?: typeof readRateLimits,
+ *   readVersion?: () => string,
  * }} [options]
  */
 export async function runDoctor({
@@ -35,6 +39,7 @@ export async function runDoctor({
   getClientInfo,
   execFileImpl = execFileAsync,
   readUsage = readRateLimits,
+  readVersion = readPackageVersion,
 } = {}) {
   /** @type {string[]} */
   const warnings = [];
@@ -57,7 +62,13 @@ export async function runDoctor({
     if (Array.isArray(err?.details?.warnings) && err.details.warnings.length) {
       agent.notes = [...err.details.warnings];
     }
-    warnings.push(`Codex CLI not found: ${agent.error}`);
+    warnings.push(
+      agent.code === "not_found"
+        ? agent.error
+        : NOT_FOUND_CODES.has(agent.code)
+          ? `Codex CLI not found: ${agent.error}`
+          : `Codex CLI did not answer --version: ${agent.error}`
+    );
   }
 
   const auth = await probeLogin(agent, execFileImpl);
@@ -65,7 +76,7 @@ export async function runDoctor({
 
   /** @type {Record<string, any>} */
   const out = {
-    plugin: { name: "codex-delegate-mcp", version: VERSION },
+    plugin: { name: "codex-delegate-mcp", version: readVersion() },
     client: describeClient(getClientInfo),
     agent,
     auth,

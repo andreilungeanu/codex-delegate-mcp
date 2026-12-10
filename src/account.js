@@ -93,12 +93,12 @@ export function describeUsage(raw, warnings) {
   const limits = raw?.rateLimits;
   if (!limits || typeof limits !== "object") return null;
   const windows = [limits.primary, limits.secondary].map(readWindow).filter(Boolean);
+  // An enum value such as "rate_limit_reached", not a window name.
   const reached = limits.rateLimitReachedType ?? (raw.ordinaryUsageAllowed === false ? "usage" : null);
+  const available = raw.rateLimitResetCredits?.availableCount;
+  const resetCredits = typeof available === "number" && available > 0 ? available : 0;
   if (reached) {
-    const resets = windows.filter((w) => w.usedPercent >= 100 && w.resetsAt).map((w) => w.resetsAt);
-    warnings.push(
-      `Codex reports its ${reached} limit reached; delegations fail until it resets${resets.length ? ` (${resets.join(", ")})` : ""}.`
-    );
+    warnings.push(limitWarning(reached, windows, resetCredits));
   } else {
     for (const w of windows) {
       if (w.usedPercent >= USAGE_WARN_PERCENT) {
@@ -106,12 +106,23 @@ export function describeUsage(raw, warnings) {
       }
     }
   }
-  const resetCredits = raw.rateLimitResetCredits?.availableCount;
   return {
     ...(typeof limits.planType === "string" ? { plan: limits.planType } : {}),
     windows,
     ...(reached ? { limitReached: reached } : {}),
     ...(limits.credits?.hasCredits ? { credits: limits.credits.unlimited ? "unlimited" : limits.credits.balance } : {}),
-    ...(typeof resetCredits === "number" && resetCredits > 0 ? { resetCredits } : {}),
+    ...(resetCredits ? { resetCredits } : {}),
   };
+}
+
+function limitWarning(reached, windows, resetCredits) {
+  if (reached.endsWith("_credits_depleted")) {
+    return "Codex workspace credits are depleted; delegations fail until the workspace adds credits.";
+  }
+  const full = windows.filter((w) => w.usedPercent >= 100);
+  const where = full.length ? ` (${full.map((w) => w.window).join(", ")} window${full.length > 1 ? "s" : ""})` : "";
+  // Delegations stay blocked until the last full window resets.
+  const until = full.map((w) => w.resetsAt).filter(Boolean).sort().at(-1);
+  const credit = resetCredits ? ` ${resetCredits} usage reset${resetCredits === 1 ? " is" : "s are"} available in Codex.` : "";
+  return `Codex usage limit reached${where}; delegations fail until it resets${until ? ` at ${until}` : ""}.${credit}`;
 }
