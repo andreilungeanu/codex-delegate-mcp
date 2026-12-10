@@ -281,4 +281,4 @@ Add the following server to the client's MCP config — for Kiro, `~/.kiro/setti
 
 MIT © [Andrei Lungeanu](https://github.com/andreilungeanu)
 
-<sub>[Configuration](CONFIGURATION.md) · [Security](SECURITY.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [Changelog](CHANGELOG.md)</sub>
+<sub>[Technical reference](TECHNICAL.md) · [Security](SECURITY.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [Changelog](CHANGELOG.md)</sub>
