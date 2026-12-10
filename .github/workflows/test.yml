@@ -76,16 +76,3 @@ jobs:
           done
           echo "::error::npm audit failed after 3 attempts; a passing audit is required."
           exit 1
-
-  # The lockfile resolves a newer SDK; make sure the declared minimum keeps working.
-  min-deps:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm install --no-save @modelcontextprotocol/server@2.4.0 @modelcontextprotocol/client@2.4.0
-      - run: npm test

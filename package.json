@@ -43,7 +43,7 @@
   ],
   "scripts": {
     "test": "node scripts/run-tests.mjs",
-    "test:pack": "node scripts/npm-package-smoke.mjs",
+    "test:pack": "node test/npm-package-smoke.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "start": "node src/server.js"
   },
