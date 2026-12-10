@@ -5,6 +5,7 @@ description: >
   delegate tool. Use when the user says ask Codex what it thinks, get Codex's opinion or a
   second opinion, delegate or hand off to Codex, plan or review with Codex, or resume a
   Codex thread. Do not shell out to codex.
+license: MIT
 ---
 
 # Delegate to Codex
@@ -23,8 +24,6 @@ Call the codex-delegate-mcp `delegate` tool; never run `codex` from the shell.
   `plan`, the form and length of the answer.
 - End by asking Codex to report any criterion it could not meet and any assumption it made.
 
-`workspace` is the smallest existing directory that holds the task's files.
-
 ## Ask and compare
 
 `mode: "ask"` answers a question or gives a second opinion. Codex receives the brief unchanged,
@@ -36,10 +35,9 @@ answers side by side with your own view. Check the claims that matter before rel
 
 - `agent` implements.
 - `plan` returns a structured `plan`. Present it, wait for approval, then resume the thread in
-  `agent` mode with `resumeThreadId`, the same `workspace` and a `spec` such as "implement the
-  approved plan" plus any changes.
-- `review` runs Codex's native review over one `reviewTarget`; put the focus in `spec`. A review
-  cannot be resumed.
+  `agent` mode with `resumeThreadId` and a `spec` such as "implement the approved plan" plus any
+  changes.
+- `review` runs Codex's native review over one `reviewTarget`; put the focus in `spec`.
 
 Parallel runs that write need separate directories; otherwise run them one after another.
 Silence mid-turn is normal while Codex runs a command or reasons.
@@ -47,12 +45,12 @@ Silence mid-turn is normal while Codex runs a command or reasons.
 ## After the run
 
 1. `result` counts only when `status` is `completed`. Read `warnings` when present.
-2. Read the git diff after every run, whatever the mode, and run the tests yourself when files
-   changed. `filesReportedByEditTools` misses files written by shell commands.
-3. If a criterion fails on a sound approach, resume the thread (`threadId`) with the specific failure
-   and the same `workspace`. For a wrong approach, or after two failed resumes, start a new
-   thread with a rewritten brief. `resumed: false` means the context did not carry over: send
-   the full brief on the returned `threadId`.
+2. Read `git status` and the git diff after every run, whatever the mode, and run the tests
+   yourself when files changed. `filesReportedByEditTools` misses files written by shell commands.
+3. If a criterion fails on a sound approach, resume the thread (`threadId`) with the specific
+   failure. For a wrong approach, or after two failed resumes, start a new thread with a rewritten
+   brief. `resumed: false` means the context did not carry over: send the full brief on the
+   returned `threadId`.
 4. Report what changed and which criteria pass.
 
 An unfamiliar `reason` or field is explained in [reference.md](reference.md).

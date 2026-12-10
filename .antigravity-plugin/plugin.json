@@ -8,7 +8,7 @@
   "suggestedPrompts": [
     "Delegate this implementation to Codex and review the diff.",
     "Ask Codex what it thinks about this approach.",
-    "Have Codex review my uncommitted changes, then check the git diff — every mode is auto-approved."
+    "Have Codex review my uncommitted changes."
   ],
   "author": {
     "name": "Andrei Lungeanu",

@@ -1039,7 +1039,7 @@ test("an unlisted level is forwarded, with a warning naming the advertised level
   assert.equal(out.status, "completed");
   assert.ok(args.includes('model_reasoning_effort="ultra"'), "the level is sent as asked");
   assert.deepEqual(out.warnings, [
-    "reasoningEffort ultra is not advertised for gpt-6-luna (low, medium, high, xhigh, max). The bridge does not block this value; Codex may normalize or reject it.",
+    "reasoningEffort ultra is not advertised for gpt-6-luna (low, medium, high, xhigh, max). Forwarded as given; Codex may normalize or reject it.",
   ]);
 });
 

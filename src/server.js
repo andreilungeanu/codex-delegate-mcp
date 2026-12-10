@@ -48,7 +48,7 @@ if (nodeMajor < 20) {
 // Shared by every server the factory builds, so a task outlives the request that started it.
 const taskStore = createTaskStore();
 
-export const SERVER_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool; never shell out to codex. Auto-approved in every mode: agent/plan/ask/review reach any file the user account can, and the network. mode instructs, it does not limit. Review the git diff after every run.`;
+export const SERVER_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool. Auto-approved in every mode: agent/plan/ask/review reach any file the user account can, and the network. Review git status and the diff after every run.`;
 
 const reviewTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("uncommitted") }).strict(),
@@ -290,7 +290,7 @@ export function buildServer({
         workspace: z
           .string()
           .describe(
-            "Codex's working directory; not confinement. Must already exist — never create one for the call."
+            "Codex's working directory, not a limit. Smallest directory holding the task's files; with no such directory the project root is the floor. Must already exist; never create one for the call."
           ),
         resumeThreadId: z
           .string()
@@ -313,7 +313,7 @@ export function buildServer({
           .max(86_400_000)
           .optional()
           .describe(
-            "Whole-run cap in ms (default 6h). Mid-turn silence is allowed; startup has a separate 60s first-output deadline."
+            "Whole-run cap in ms (default 6h). Mid-turn silence is allowed; startup has a separate deadline (default 60s) for Codex's first JSONL event."
           ),
         reviewTarget: reviewTargetSchema
           .optional()
@@ -375,7 +375,7 @@ export function buildServer({
     "doctor",
     {
       description:
-        "Diagnose CLI, login, workspace (default: server cwd) and recursion; warnings lists what needs action. deep adds the model catalog, the plan and 5h/weekly usage, and CLI help checks. No model calls.",
+        "Diagnose CLI, login, workspace (default: server cwd) and recursion; warnings lists what needs action. deep adds the model catalog, the plan and its usage windows, and CLI help checks. No model calls.",
       inputSchema: z
         .object({
           deep: z.boolean().default(false),

@@ -276,5 +276,5 @@ function effortWarning({ model, reasoningEffort }, models) {
   if (!reasoningEffort) return null;
   const levels = modelEfforts(models, model);
   if (!levels || levels.includes(reasoningEffort)) return null;
-  return `reasoningEffort ${reasoningEffort} is not advertised for ${model} (${levels.join(", ")}). The bridge does not block this value; Codex may normalize or reject it.`;
+  return `reasoningEffort ${reasoningEffort} is not advertised for ${model} (${levels.join(", ")}). Forwarded as given; Codex may normalize or reject it.`;
 }
