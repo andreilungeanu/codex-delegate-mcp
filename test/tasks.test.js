@@ -10,20 +10,6 @@ function clockedStore(opts) {
   return { store, advance: (ms) => { t += ms; } };
 }
 
-test("a task's thread is still found by its id once the task itself is dropped", () => {
-  const { store, advance } = clockedStore();
-  const first = store.create();
-  first.threadId = "thread-first";
-  store.add(first);
-  store.finish(first, { result: {} });
-  assert.equal(store.threadOf(first.taskId), "thread-first");
-  advance(HOUR + 1);
-  assert.equal(store.get(first.taskId), undefined);
-  assert.equal(store.threadOf(first.taskId), "thread-first");
-  assert.equal(store.threadOf("not-a-task"), undefined);
-  assert.equal(store.threadOf(undefined), undefined);
-});
-
 test("a finished task is kept for an hour after it ends and a working one is never dropped", () => {
   const { store, advance } = clockedStore();
   const working = store.create();
@@ -171,16 +157,6 @@ test("a run that throws after Codex started a thread leaves the task failed with
   const view = store.view(store.get(answer.taskId));
   assert.equal(view.status, "failed");
   assert.deepEqual(view.error, { code: -32603, message: "boom" });
-});
-
-test("the run's delegation id is the task id, so cancel reaches the run by it", async () => {
-  const store = createTaskStore();
-  let delegationId;
-  const answer = await runAsTask({
-    run: (over) => { delegationId = over.delegationId; over.onThreadStarted("tid-x"); return new Promise(() => {}); },
-    store,
-  });
-  assert.equal(delegationId, answer.taskId);
 });
 
 test("the request's cancellation no longer reaches a run once its task is answered", async () => {

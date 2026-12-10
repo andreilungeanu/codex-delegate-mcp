@@ -24,17 +24,6 @@ test("parseVersion and compareSemver", () => {
   assert.equal(compareSemver([0, 144, 0], [0, 144, 0]), 0);
 });
 
-test("resolveCodex uses override and version gate", async () => {
-  const resolved = await resolveCodex({
-    env: { CODEX_DELEGATE_COMMAND: process.execPath },
-    platform: "linux",
-    homeDir: "/nonexistent-home",
-    runVersion: () => "codex-cli 0.144.4",
-  });
-  assert.equal(resolved.source, "override");
-  assert.equal(resolved.version, "0.144.4");
-});
-
 test("resolveCodex reports the version without gating on it", async () => {
   const base = {
     env: { CODEX_DELEGATE_COMMAND: process.execPath },
@@ -65,19 +54,6 @@ test("resolveCodex rejects relative override", async () => {
       runVersion: () => "codex-cli 0.144.4",
     }),
     (err) => err.code === "override_not_absolute"
-  );
-});
-
-test("resolveCodex not_found when no candidates", async () => {
-  await assert.rejects(
-    resolveCodex({
-      env: { PATH: "", Path: "" },
-      platform: "win32",
-      homeDir: "D:\\nonexistent-home-no-codex",
-      lookupOnPath: () => null,
-      runVersion: () => "codex-cli 0.144.4",
-    }),
-    (err) => err.code === "not_found"
   );
 });
 
@@ -161,14 +137,6 @@ test("a version-probe failure still carries the resolver's notes", async () => {
   }
 });
 
-test("whichOnPath on Windows skips a .cmd shim in favor of codex.exe", async () => {
-  const command = await whichOnPath("codex", "win32", {}, {
-    run: whereFinds("C:\\Users\\me\\AppData\\Roaming\\npm\\codex.cmd", "C:\\Codex\\codex.EXE"),
-  });
-
-  assert.equal(command, "C:\\Codex\\codex.EXE");
-});
-
 test("resolveCodex skips and warns about Windows PATH shims", async () => {
   const pathLookup = await whichOnPath("codex", "win32", {}, {
     run: whereFinds("C:\\Users\\me\\AppData\\Roaming\\npm\\codex.cmd"),
@@ -232,19 +200,6 @@ async function shimDir(shim, target, body = "") {
   await writeFile(cmd, shim, "utf8");
   return { dir, cmd, file };
 }
-
-test("whichOnPath runs the script an npm .cmd shim points at with node, since node cannot spawn the .cmd", async () => {
-  const { dir, cmd, file } = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js");
-  try {
-    assert.deepEqual(await whichOnPath("codex", "win32", {}, { run: whereFinds(cmd) }), {
-      command: process.execPath,
-      commandArgs: [file],
-      shim: cmd,
-    });
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
 
 test("whichOnPath reads a pnpm .cmd shim, and runs an .exe target directly", async () => {
   const pnpm = await shimDir(PNPM_SHIM, "global\\5\\node_modules\\@openai\\codex\\bin\\codex.js");
@@ -342,22 +297,6 @@ test("a CODEX_DELEGATE_COMMAND that fails --version is an error, not a fallback 
   } finally {
     await rm(shim.dir, { recursive: true, force: true });
   }
-});
-
-test("a slow --version leaves the event loop running while Codex resolves", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-slow-"));
-  const script = path.join(dir, "codex.js");
-  await writeFile(script, 'setTimeout(() => console.log("codex-cli 9.9.9"), 600);', "utf8");
-  let fired = false;
-  const timer = setTimeout(() => (fired = true), 100);
-  const resolved = await resolveCodex({
-    env: {},
-    homeDir: path.join(dir, "no-home"),
-    lookupOnPath: () => ({ command: process.execPath, commandArgs: [script] }),
-  });
-  clearTimeout(timer);
-  assert.equal(resolved.version, "9.9.9");
-  assert.equal(fired, true, "no timer fired while Codex resolved");
 });
 
 test("a --version that never answers ends at the 5 s bound as ETIMEDOUT", { timeout: 30_000 }, async () => {

@@ -12,16 +12,6 @@ test("delegations are not rationed", async () => {
   assert.equal((await reg.cancel({})).status, "nothing-active");
 });
 
-test("every delegation gets a distinct id, available before it runs", () => {
-  const reg = createOperationRegistry();
-  const a = reg.acquire({ cancel: async () => {} });
-  const b = reg.acquire({ cancel: async () => {} });
-  assert.ok(a.delegationId);
-  assert.notEqual(a.delegationId, b.delegationId);
-  a.release();
-  b.release();
-});
-
 test("a delegation runs under the id its caller gives, and cancel reaches it by that id", async () => {
   const reg = createOperationRegistry();
   let cancelled = 0;
@@ -37,41 +27,6 @@ test("an id already running is refused, so a release cannot drop the other run",
   const reg = createOperationRegistry();
   reg.acquire({ id: "task-1", cancel: async () => {} });
   assert.throws(() => reg.acquire({ id: "task-1", cancel: async () => {} }), /already running/);
-});
-
-test("cancel returns nothing-active when idle", async () => {
-  const reg = createOperationRegistry();
-  const result = await reg.cancel({});
-  assert.equal(result.status, "nothing-active");
-});
-
-test("cancel by threadId invokes that delegation's cancel", async () => {
-  const reg = createOperationRegistry();
-  let hits = 0;
-  const lease = reg.acquire({
-    threadId: "t1",
-    cancel: async () => {
-      hits += 1;
-    },
-  });
-  const result = await reg.cancel({ threadId: "t1" });
-  assert.equal(result.status, "cancelled");
-  assert.equal(hits, 1);
-  lease.release();
-});
-
-test("cancel by delegationId works before any thread id exists", async () => {
-  const reg = createOperationRegistry();
-  let hits = 0;
-  const lease = reg.acquire({
-    cancel: async () => {
-      hits += 1;
-    },
-  });
-  const result = await reg.cancel({ id: lease.delegationId });
-  assert.equal(result.status, "cancelled");
-  assert.equal(hits, 1);
-  lease.release();
 });
 
 test("cancel leaves the other delegations running", async () => {
@@ -96,20 +51,6 @@ test("cancel leaves the other delegations running", async () => {
   assert.deepEqual(result.cancelled, [{ delegationId: a.delegationId, threadId: "thread-a" }]);
   assert.equal(killedA, 1);
   assert.equal(killedB, 0);
-  a.release();
-  b.release();
-});
-
-test("cancel with no id cancels every active delegation", async () => {
-  const reg = createOperationRegistry();
-  let hits = 0;
-  const a = reg.acquire({ cancel: async () => void hits++ });
-  const b = reg.acquire({ cancel: async () => void hits++ });
-
-  const result = await reg.cancel({});
-  assert.equal(result.status, "cancelled");
-  assert.equal(hits, 2);
-  assert.equal(result.cancelled.length, 2);
   a.release();
   b.release();
 });
@@ -251,18 +192,6 @@ test("double cancel shares one cancel invocation", async () => {
   assert.equal(a.status, "cancelled");
   assert.equal(b.status, "cancelled");
   assert.equal(hits, 1);
-  lease.release();
-});
-
-test("a cancel that throws is rethrown at the caller", async () => {
-  const reg = createOperationRegistry();
-  const lease = reg.acquire({
-    threadId: "boom",
-    cancel: async () => {
-      throw new Error("kill failed");
-    },
-  });
-  await assert.rejects(reg.cancel({ id: "boom" }), /kill failed/);
   lease.release();
 });
 

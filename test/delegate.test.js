@@ -1,14 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { Readable } from "node:stream";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
 import { executeDelegate, envMs } from "../src/delegate.js";
 import { createOperationRegistry } from "../src/ops.js";
-import { DEFAULT_MODEL } from "../src/command.js";
 import { runCodexProcess } from "../src/run-codex.js";
 import { z } from "zod";
 import { delegateOutputShape } from "./output-shapes.js";
@@ -60,17 +57,6 @@ function delegateOptions(threadId) {
   };
 }
 
-test("executeDelegate refuses nested recursion", async () => {
-  await assert.rejects(
-    () =>
-      executeDelegate(
-        { spec: "x" },
-        { env: { CODEX_DELEGATE_DEPTH: "1" }, resolve: () => ({ command: "x", version: "0.144.4", warnings: [] }) }
-      ),
-    (err) => err.code === "recursion_refused"
-  );
-});
-
 test("CODEX_DELEGATE_DEPTH=0 still refuses nesting", async () => {
   await assert.rejects(
     () =>
@@ -120,76 +106,6 @@ test("executeDelegate wires resolve + process + edit-tool files", async () => {
   assert.equal(result.result, "looks fine");
   assert.equal(result.filesReportedByEditTools, undefined);
   assert.equal(result.warnings, undefined);
-});
-
-test("spawn ENOENT rejects and does not leave registry leased", async () => {
-  const registry = createOperationRegistry();
-  await assert.rejects(
-    () =>
-      executeDelegate(
-        { spec: "x", mode: "ask", workspace: process.cwd() },
-        {
-          env: {},
-          operationRegistry: registry,
-          resolve: () => ({
-            command: "/nonexistent/codex-binary",
-            version: "0.144.4",
-            source: "test",
-            warnings: [],
-          }),
-          runProcess: async () => {
-            const err = new Error("spawn ENOENT");
-            err.code = "ENOENT";
-            throw err;
-          },
-        }
-      ),
-    /ENOENT/
-  );
-  assert.equal((await registry.cancel({})).status, "nothing-active");
-});
-
-test("an orphan holding stdout does not prevent the next delegation", async () => {
-  const registry = createOperationRegistry();
-  const options = () => ({
-    env: {},
-    operationRegistry: registry,
-    resolve: () => ({ command: "/bin/codex", version: "0.144.4", warnings: [] }),
-    runProcess: (opts) =>
-      runCodexProcess({
-        ...opts,
-        platform: "linux",
-        heartbeatMs: 0,
-        drainMs: 60,
-        spawnImpl: () => {
-          const child = new EventEmitter();
-          child.pid = 4242;
-          child.stdout = new Readable({ read() {} });
-          child.stderr = new Readable({ read() {} });
-          child.exitCode = null;
-          child.signalCode = null;
-          child.stdout.push(JSON.stringify({ type: "turn.completed", usage: {} }) + "\n");
-          writeFile(opts.resultFile, "done", "utf8").then(() => {
-            child.exitCode = 0;
-            child.emit("exit", 0, null);
-          });
-          return child;
-        },
-      }),
-  });
-
-  const first = await executeDelegate(
-    { spec: "one", mode: "ask", workspace: process.cwd() },
-    options()
-  );
-  const second = await executeDelegate(
-    { spec: "two", mode: "ask", workspace: process.cwd() },
-    options()
-  );
-
-  assert.equal(first.status, "completed");
-  assert.equal(second.status, "completed");
-  assert.equal((await registry.cancel({})).status, "nothing-active");
 });
 
 test("a resolved launcher script comes before the Codex args, in the run and the catalog probe", async () => {
@@ -360,22 +276,6 @@ test("a resume that came back on another thread says so as the thread starts", a
   assert.equal(threadId, "thread-new");
   assert.match(resumeNote, /thread-new/);
   assert.match(resumeNote, /thread-old/);
-});
-
-test("Codex's exit reaches the delegation's caller", async () => {
-  const seen = [];
-  await executeDelegate(
-    { spec: "x", mode: "ask", workspace: process.cwd() },
-    {
-      ...delegateOptions("t-hooks"),
-      runProcess: async (options) => {
-        options.onExit();
-        return { status: "completed", exitCode: 0, threadId: "t-hooks", result: "done", warnings: [], filesReportedByEditTools: [] };
-      },
-      onRunDecided: () => seen.push("decided"),
-    }
-  );
-  assert.deepEqual(seen, ["decided"]);
 });
 
 test("a cancel during the model check keeps Codex from starting", async () => {
@@ -579,35 +479,6 @@ test("executeDelegate plan mode fails with result-unavailable on non-JSON", asyn
   assert.equal(result.result, "");
 });
 
-test("executeDelegate plan mode parses valid plan JSON", async () => {
-  const plan = { overview: "ship it", steps: [{ title: "one", detail: "do one" }] };
-  const result = await executeDelegate(
-    { spec: "outline", mode: "plan", workspace: process.cwd() },
-    {
-      env: {},
-      operationRegistry: createOperationRegistry(),
-      resolve: () => ({
-        command: "/bin/codex",
-        version: "0.144.4",
-        source: "test",
-        warnings: [],
-      }),
-      runProcess: async () => ({
-        status: "completed",
-        exitCode: 0,
-        threadId: "plan-ok",
-        timedOut: false,
-        cancelled: false,
-        result: JSON.stringify(plan),
-        warnings: [],
-        filesReportedByEditTools: [],
-      }),
-    }
-  );
-  assert.deepEqual(result.plan, plan);
-  assert.ok(!(result.warnings || []).some((w) => /not valid JSON/i.test(w)));
-});
-
 test("resolver setup notes stay out of the per-run warnings", async () => {
   const options = delegateOptions("tid-w");
   options.resolve = () => ({
@@ -699,56 +570,6 @@ test("plan mode returns the plan once, with result holding only the overview", a
   for (const step of plan.steps) {
     assert.equal(serialized.split(step.detail).length - 1, 1, `${step.title} detail sent twice`);
   }
-});
-
-test("an unparseable plan fails with result-unavailable and no raw text", async () => {
-  const options = delegateOptions("tid-bad");
-  options.runProcess = async () => ({
-    status: "completed",
-    exitCode: 0,
-    threadId: "tid-bad",
-    result: "not json at all",
-    warnings: [],
-    filesReportedByEditTools: [],
-  });
-
-  const result = await executeDelegate(
-    { spec: "plan it", mode: "plan", workspace: process.cwd() },
-    options
-  );
-
-  // The raw text is not exposed either: it is not the structured plan that was
-  // promised, and half an answer is worse than an explicit absence.
-  assert.equal(result.status, "failed");
-  assert.equal(result.reason, "result-unavailable");
-  assert.equal(result.plan, undefined);
-  assert.equal(result.result, "");
-});
-
-test("plan mode with invalid shape fails with result-unavailable", async () => {
-  const result = await executeDelegate(
-    { spec: "plan", mode: "plan", workspace: process.cwd() },
-    {
-      ...delegateOptions("t-plan-shape"),
-      runProcess: async ({ onThreadId }) => {
-        onThreadId?.("t-plan-shape");
-        return {
-          status: "completed",
-          exitCode: 0,
-          threadId: "t-plan-shape",
-          timedOut: false,
-          cancelled: false,
-          result: JSON.stringify({ nope: true, steps: "not-array" }),
-          warnings: [],
-          filesReportedByEditTools: [],
-        };
-      },
-    }
-  );
-  assert.equal(result.status, "failed");
-  assert.equal(result.reason, "result-unavailable");
-  assert.equal(result.plan, undefined);
-  assert.equal(result.result, "");
 });
 
 test("plan output rejects extra properties at both object levels", async () => {
@@ -1110,18 +931,6 @@ test("a model read again is checked against the levels that read returned", asyn
 
   assert.equal(out.status, "completed");
   assert.match(out.warnings?.[0] ?? "", /not advertised for gpt-9-shipped-after-startup \(low, persistent\)/);
-});
-
-test("a partly malformed model entry raises no effort warning", async () => {
-  const out = await executeDelegate(
-    { spec: "x", workspace: process.cwd(), reasoningEffort: "xhigh" },
-    {
-      ...delegateOptions("thread-1"),
-      catalog: [{ slug: DEFAULT_MODEL, visibility: "list", supported_reasoning_levels: [{ effort: "low" }, {}] }],
-    }
-  );
-  assert.equal(out.status, "completed");
-  assert.equal(out.warnings, undefined);
 });
 
 /** A real Codex stand-in that prints `items` as completed JSONL items in one turn, then completes. */

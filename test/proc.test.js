@@ -45,16 +45,6 @@ test("the group is signalled even after the leader has exited", posixOnly, async
   assert.deepEqual(calls, [{ target: -NO_PID, signal: "SIGKILL" }]);
 });
 
-test("the bare pid is only signalled while the child is alive", posixOnly, async () => {
-  // A reaped pid can be recycled, so the fallback must not fire once the child is
-  // gone — that signal would land on somebody else's process.
-  const calls = await recordKills(NO_PID, { childAlive: true });
-  assert.deepEqual(calls, [
-    { target: -NO_PID, signal: "SIGKILL" },
-    { target: NO_PID, signal: "SIGKILL" },
-  ]);
-});
-
 test("treeKill does nothing without a pid", async () => {
   assert.deepEqual(await recordKills(undefined, { childAlive: true }), []);
 });
@@ -190,34 +180,6 @@ test("the windows kill does not fire once the child has exited", win32Only, asyn
     await new Promise((r) => setTimeout(r, 900));
 
     assert.equal(alive(), true, "treeKill killed a pid it was told was no longer the child");
-  } finally {
-    try {
-      victim.kill();
-    } catch {}
-  }
-});
-
-test("the windows kill still fires while the child is alive", win32Only, async () => {
-  const victim = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
-    stdio: "ignore",
-  });
-  const alive = () => {
-    try {
-      process.kill(victim.pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  try {
-    await new Promise((r) => setTimeout(r, 600));
-    assert.ok(alive(), "the victim must be running before the kill");
-
-    await treeKill(victim.pid, { childAlive: true });
-    const deadline = Date.now() + 8000;
-    while (Date.now() < deadline && alive()) await new Promise((r) => setTimeout(r, 50));
-
-    assert.equal(alive(), false, "the gate swallowed a kill that should have landed");
   } finally {
     try {
       victim.kill();

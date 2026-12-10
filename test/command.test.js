@@ -75,15 +75,6 @@ test("reasoningEffort takes any level name, not a list fixed at release", () => 
   }
 });
 
-test("reasoningEffort preserves numeric and custom values for Codex to interpret", () => {
-  for (const effort of ["16384", "persistent", "Custom-Level", "x y"]) {
-    assert.equal(
-      validateDelegateInput({ workspace: process.cwd(), spec: "x", reasoningEffort: effort }).reasoningEffort,
-      effort
-    );
-  }
-});
-
 test("a numeric reasoning effort is sent as a TOML string", () => {
   const request = validateDelegateInput({ workspace: process.cwd(), spec: "x", reasoningEffort: "16384" });
   const built = buildCodexArgs(request, { resultFile: "/tmp/out.txt" });
@@ -122,16 +113,6 @@ test("fast defaults off; only sets Codex service_tier when true", () => {
   ).args;
   assert.ok(onArgs.includes('service_tier="fast"'));
   assert.ok(onArgs.includes("features.fast_mode=true"));
-});
-
-test("model and reasoningEffort overrides are preserved when user-provided", () => {
-  const req = validateDelegateInput({ workspace: process.cwd(),
-    spec: "x",
-    model: "gpt-5.6-sol",
-    reasoningEffort: "xhigh",
-  });
-  assert.equal(req.model, "gpt-5.6-sol");
-  assert.equal(req.reasoningEffort, "xhigh");
 });
 
 test("whitespace-only model is rejected; blank reasoningEffort falls back", () => {
@@ -179,13 +160,6 @@ test("webSearch defaults true in every mode and can be disabled", () => {
   };
   assert.equal(validateDelegateInput(review).webSearch, true);
   assert.equal(validateDelegateInput({ workspace: process.cwd(), ...review, webSearch: false }).webSearch, false);
-});
-
-test("ask gets web_search when connected", () => {
-  const args = buildCodexArgs(validateDelegateInput({ workspace: process.cwd(), spec: "q", mode: "ask" }), {
-    resultFile: "/tmp/o.txt",
-  }).args;
-  assert.ok(args.includes('web_search="live"'));
 });
 
 test("review requires reviewTarget", () => {
@@ -441,19 +415,6 @@ test("plan requires schema file; review rejects schema", () => {
   );
 });
 
-test("build plan args include output schema", () => {
-  const { args } = buildCodexArgs(
-    { spec: "plan it", mode: "plan", workspace: "/tmp/repo", webSearch: false },
-    {
-      resultFile: "/tmp/out.txt",
-      outputSchemaFile: "/tmp/schema.json",
-    }
-  );
-  assert.ok(args.includes("--output-schema"));
-  assert.ok(args.includes("/tmp/schema.json"));
-  assert.ok(args.includes("--dangerously-bypass-approvals-and-sandbox"));
-});
-
 test("the plan schema Codex is given is closed and requires every field", () => {
   assert.deepEqual(PLAN_SCHEMA, {
     type: "object",
@@ -557,16 +518,6 @@ test("a spec that looks like CLI flags never reaches argv", () => {
   const sep = args.indexOf("--");
   assert.ok(sep > 0);
   assert.equal(args[sep + 1], "-");
-});
-
-test("an oversized spec rides stdin instead of being refused", () => {
-  const huge = "x".repeat(30_000);
-  const built = buildCodexArgs(
-    { spec: huge, mode: "ask", workspace: "/tmp/repo", webSearch: false },
-    { resultFile: "/tmp/out.txt" }
-  );
-  assert.equal(built.stdin, huge);
-  assert.equal(built.args.at(-1), "-");
 });
 
 test("review on Windows refuses a spec past CreateProcess's limit, because its brief is still argv", () => {

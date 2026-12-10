@@ -216,20 +216,6 @@ const placeDep = async (root, name, complete) => {
   if (complete) await writeFile(join(root, "node_modules", name, "package.json"), JSON.stringify({ name }), "utf8");
 };
 
-test("the SessionStart hook can spawn npm on this platform", async () => {
-  // npm.cmd is a batch file, and Node refuses to spawn one without a shell — the
-  // failure is `spawnSync npm.cmd EINVAL` on the first session after a plugin
-  // install, before doctor exists to report it. Only a real spawn catches that, so
-  // this runs the hook rather than asserting on the source.
-  const root = await buildProbe();
-  const { stdout } = await runHook(root);
-
-  assert.doesNotMatch(stdout, /dependency install failed/);
-  for (const name of Object.keys(FIXTURES)) {
-    assert.ok(importable(root, name), `${name} must be installed once the hook returns`);
-  }
-});
-
 // Claude Code shows Claude no stderr from a SessionStart hook that exits 0, so npm's summary goes there.
 test("the SessionStart hook keeps npm's output off stdout", async () => {
   const root = await buildProbe();

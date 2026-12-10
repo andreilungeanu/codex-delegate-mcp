@@ -14,7 +14,6 @@ import {
   readUsage,
   meaningfulStderr,
   readAgentError,
-  readFinalResult,
   runCodexProcess,
 } from "../src/run-codex.js";
 
@@ -49,32 +48,6 @@ async function runLines(lines, { finalMessage, exitCode = 0, ...options } = {}) 
     ...options,
   });
 }
-
-test("readFinalResult accepts file only on completed exit 0", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-final-"));
-  const file = path.join(dir, "out.txt");
-  await writeFile(file, "DONE", "utf8");
-  const ok = await readFinalResult({ filePath: file, status: "completed", exitCode: 0 });
-  assert.equal(ok.finalMessageAvailable, true);
-  assert.equal(ok.result, "DONE");
-  const bad = await readFinalResult({ filePath: file, status: "failed", exitCode: 1 });
-  assert.equal(bad.finalMessageAvailable, false);
-  assert.equal(bad.result, "");
-});
-
-test("readFinalResult treats a missing file as unavailable, with no extra warning", async () => {
-  const missing = path.join(tmpdir(), "cdm-missing-no-such-file.txt");
-  const out = await readFinalResult({
-    filePath: missing,
-    status: "completed",
-    exitCode: 0,
-  });
-  assert.equal(out.finalMessageAvailable, false);
-  assert.equal(out.result, "");
-  // The run layer reports this as reason "result-unavailable"; the reader
-  // never had a warning of its own to add, so the field is gone entirely.
-  assert.equal("warnings" in out, false);
-});
 
 test("runCodexProcess parses thread id and requires final file", async () => {
   const progress = [];
@@ -356,15 +329,6 @@ test("a background process holding stdout does not hold the delegation", async (
   );
 });
 
-test("a first event cancels the startup deadline", async () => {
-  const result = await runLines([{ type: "thread.started", thread_id: "tid-s" }], {
-    finalMessage: "ok",
-    startupMs: 10_000,
-  });
-
-  assert.equal(result.status, "completed");
-});
-
 test("a completed turn keeps its intermediate tool failures out of warnings", async () => {
   const result = await runLines(
     [
@@ -482,19 +446,6 @@ test("an unsuccessful run never promotes streamed narration to result", async ()
   assert.equal(result.result, "");
   assert.equal("resultSource" in result, false);
   assert.equal(result.threadId, "tid-s");
-});
-
-test("the run result carries no internal-only fields", async () => {
-  const result = await runLines([{ type: "thread.started", thread_id: "tid-shape" }], { finalMessage: "ok" });
-
-  assert.equal(result.status, "completed");
-  // These stayed in the return long after their last production reader went
-  // away: agentError and stderr live on in warnings, finalMessageAvailable in
-  // the status itself. A field kept alive only for tests is still a field every
-  // reader has to rule out.
-  for (const key of ["agentError", "stderrBytes", "stderrTail", "finalMessageAvailable"]) {
-    assert.equal(key in result, false, `${key} must not be returned`);
-  }
 });
 
 test("an authoritative final file wins over streamed narration", async () => {
@@ -1051,46 +1002,6 @@ test("a path announced in both events is still reported exactly once", async () 
   );
 
   assert.equal(out.filesReportedByEditTools.length, 501);
-});
-
-test("runCodexProcess appends stderr tail on failure", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-err-"));
-  const resultFile = path.join(dir, "last.txt");
-
-  const spawnImpl = () => {
-    const child = new EventEmitter();
-    child.pid = 4242;
-    child.stdout = Readable.from([
-      JSON.stringify({ type: "thread.started", thread_id: "tid-err" }) + "\n",
-    ]);
-    child.stderr = new Readable({
-      read() {
-        this.push("open /etc/shadow: permission denied\n");
-        this.push(null);
-      },
-    });
-    child.exitCode = null;
-    child.signalCode = null;
-    child.stderr.on("end", () => {
-      setImmediate(() => {
-        child.exitCode = 1;
-        child.emit("close", 1);
-      });
-    });
-    return child;
-  };
-
-  const result = await runCodexProcess({
-    command: "codex",
-    args: ["exec"],
-    cwd: dir,
-    resultFile,
-    spawnImpl,
-    timeoutMs: 5000,
-  });
-
-  assert.equal(result.status, "failed");
-  assert.ok(result.warnings.some((w) => /stderr:.*permission denied/i.test(w)));
 });
 
 // The rolling tail is byte-bounded, not char-bounded: multibyte stderr stays

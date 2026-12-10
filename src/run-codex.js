@@ -666,7 +666,7 @@ export function readAgentError(source) {
  *   exitCode?: number | null,
  * }} [options]
  */
-export async function readFinalResult({ filePath, status, exitCode } = {}) {
+async function readFinalResult({ filePath, status, exitCode } = {}) {
   if (status !== "completed" || exitCode !== 0) {
     return { result: "", finalMessageAvailable: false };
   }

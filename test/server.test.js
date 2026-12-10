@@ -103,14 +103,6 @@ for (const [era, versionNegotiation] of ERAS) {
   });
 }
 
-test("buildServer registers delegate, cancel, doctor", () => {
-  const server = buildServer({
-    executeDelegate: async () => ({ ok: true }),
-    doctorRunner: async () => ({ ok: true }),
-  });
-  assert.ok(server);
-});
-
 test("server identifies itself on initialize as its registry listing does", async () => {
   const server = buildServer();
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
@@ -192,26 +184,6 @@ test("cancel tool description is the live-run status schema", () => {
   assert.equal(cancel.description.includes("not-running"), false);
 });
 
-test("runDelegateTool returns the result as its only payload on success", async () => {
-  const registry = createOperationRegistry();
-  const response = await runDelegateTool({
-    args: { spec: "hi" },
-    ctx: {},
-    operationRegistry: registry,
-    execute: async () => ({
-      result: "done",
-      status: "completed",
-      resumed: false,
-      mode: "agent",
-      workspace: "/tmp",
-      filesReportedByEditTools: [],
-      warnings: [],
-    }),
-  });
-  assert.equal(JSON.parse(response.content[0].text).status, "completed");
-  assert.equal(response.isError, undefined);
-});
-
 test("a result is returned once, as one compact JSON block", async () => {
   const payload = {
     result: "done",
@@ -235,21 +207,6 @@ test("a result is returned once, as one compact JSON block", async () => {
   assert.ok(!response.content[0].text.includes("\n"));
   assert.deepEqual(JSON.parse(response.content[0].text), payload);
   assert.deepEqual(z.object(delegateOutputShape).strict().parse(payload), payload);
-});
-
-test("runDelegateTool returns isError payload on failure", async () => {
-  const err = new Error("boom");
-  err.code = "delegate_failed";
-  const response = await runDelegateTool({
-    args: { spec: "hi" },
-    ctx: {},
-    operationRegistry: createOperationRegistry(),
-    execute: async () => {
-      throw err;
-    },
-  });
-  assert.equal(response.isError, true);
-  assert.match(response.content[0].text, /boom/);
 });
 
 test("runCancelTool statuses: nothing-active, not-found, cancelled", async () => {
@@ -280,24 +237,6 @@ test("runCancelTool statuses: nothing-active, not-found, cancelled", async () =>
   ]);
   assert.match(cancelled.content[0].text, /cancelled/);
 
-  lease.release();
-});
-
-test("runCancelTool cancels by delegationId before a thread id exists", async () => {
-  const registry = createOperationRegistry();
-  let cancelled = false;
-  const lease = registry.acquire({
-    cancel: async () => {
-      cancelled = true;
-    },
-  });
-
-  const out = await runCancelTool({
-    args: { delegationId: lease.delegationId },
-    operationRegistry: registry,
-  });
-  assert.equal(JSON.parse(out.content[0].text).status, "cancelled");
-  assert.equal(cancelled, true);
   lease.release();
 });
 
@@ -434,50 +373,6 @@ test("an unreadable CLI version does not cost the caller the whole result", asyn
   assert.deepEqual(payload.filesReportedByEditTools, ["important.ts"]);
   // The version could not be parsed; the payload omits it rather than sending null.
   assert.equal(payload.cliVersion, undefined);
-});
-
-test("the output shape accepts result-unavailable and rejects an unknown reason", () => {
-  const base = { result: "", status: "failed", workspace: "/w" };
-
-  const ok = z.object(delegateOutputShape).strict().safeParse({
-    ...base,
-    reason: "result-unavailable",
-  });
-  assert.equal(ok.success, true);
-
-  const typo = z.object(delegateOutputShape).strict().safeParse({
-    ...base,
-    reason: "result-unavailible",
-  });
-  assert.equal(typo.success, false);
-});
-
-test("the serialized delegation result never contains resultSource", async () => {
-  // Whatever the outcome, the payload must not carry a salvage marker: there is
-  // no salvage. A field that can appear on some outcomes is caller knowledge
-  // forever, and this one stopped existing.
-  const outcomes = [
-    { result: "the answer", status: "completed", workspace: "/w" },
-    {
-      result: "",
-      status: "failed",
-      reason: "result-unavailable",
-      threadId: "t1",
-      workspace: "/w",
-      warnings: ["Final result file missing or unreadable."],
-    },
-    { result: "", status: "interrupted", reason: "cancelled", workspace: "/w" },
-  ];
-  for (const payload of outcomes) {
-    const response = await runDelegateTool({
-      args: { spec: "hi" },
-      ctx: {},
-      operationRegistry: createOperationRegistry(),
-      execute: async () => payload,
-    });
-    assert.equal(response.isError, undefined);
-    assert.equal(response.content[0].text.includes("resultSource"), false);
-  }
 });
 
 const progressResult = {

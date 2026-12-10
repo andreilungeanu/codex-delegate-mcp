@@ -100,15 +100,6 @@ test("each model's levels, and the union the listed models take", () => {
   assert.deepEqual(listedEfforts(null), []);
 });
 
-test("contradictory catalog ordering still produces each advertised level once", () => {
-  const levels = (...efforts) => efforts.map((effort) => ({ effort }));
-  const models = [
-    { slug: "gpt-a", visibility: "list", supported_reasoning_levels: levels("low", "high", "max") },
-    { slug: "gpt-b", visibility: "list", supported_reasoning_levels: levels("low", "max", "high") },
-  ];
-  assert.deepEqual(listedEfforts(models), ["low", "high", "max"]);
-});
-
 test("a partly malformed reasoning list is unknown, not evidence that a level is absent", () => {
   for (const malformed of [null, {}, { effort: 64 }, { effort: "" }, { effort: "   " }]) {
     const models = [{

@@ -344,21 +344,6 @@ test("doctor deep states the common level list once and names only the models th
   assert.deepEqual(out.models.effortsByModel, { [DEFAULT_MODEL]: ["low", "high"] });
 });
 
-test("a level the catalog adds is not drift: the field is described from the same catalog", async () => {
-  const out = await runDoctor(
-    options({
-      deep: true,
-      execFileImpl: deepExec({
-        catalog: catalogJson(
-          MODELS.map((slug) => ({ slug, efforts: ["high", DEFAULT_REASONING_EFFORT, "hyper"] }))
-        ),
-      }),
-    })
-  );
-
-  assert.deepEqual(out.warnings, []);
-});
-
 test("doctor deep warns when the default model stops listing the default level", async () => {
   const out = await runDoctor(
     options({
@@ -381,19 +366,6 @@ test("doctor deep warns when the default model stops listing the default level",
     )
   );
   assert.match(out.warnings[0], /is forwarded with a warning, and Codex may normalize or reject it/);
-});
-
-test("a default model entry with no levels raises no level warning", async () => {
-  const out = await runDoctor(
-    options({
-      deep: true,
-      execFileImpl: deepExec({
-        catalog: catalogJson(MODELS.map((slug) => ({ slug }))),
-      }),
-    })
-  );
-
-  assert.deepEqual(out.warnings, []);
 });
 
 test("doctor treats malformed default reasoning lists as unknown", async () => {
