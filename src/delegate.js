@@ -208,6 +208,7 @@ export async function executeDelegate(rawArgs, options = {}) {
     cliVersion: codex?.version || undefined,
     usage: processResult.usage ?? undefined,
     filesReportedByEditTools: files.length ? files : undefined,
+    execution: processResult.execution ?? undefined,
     plan,
     warnings: warnings.length ? warnings : undefined,
     exitCode: status === "completed" ? undefined : toExitCode(processResult.exitCode),

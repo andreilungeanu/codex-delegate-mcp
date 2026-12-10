@@ -14,6 +14,7 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 | `reason` | not `completed` | See the table below. |
 | `warnings` | non-empty | Read first. Codex's own notices (a rerouted model, a deprecated setting) appear on every status. Tool calls Codex reported as failed or declined appear only when the run did not complete, and failures it only narrates in prose never do, so absence is not a clean bill of health. |
 | `filesReportedByEditTools` | non-empty | Files Codex's edit tool reported. Paths inside the workspace are relative; others are absolute. `git status` and the diff are the better record. |
+| `execution` | Codex called a tool | `toolCalls`: count per item type (`command_execution`, `file_change`, `mcp_tool_call`, `web_search`, …). `commands`: `{command, exitCode?, status?, runs?}`, the last 8, after up to 5 older ones that failed or did not complete; `commandsOmitted` counts the rest. `command` is the script Codex passed to the shell; a command run more than once appears once, at its last run. `status` appears only without an exit code: `declined` (never ran) or `in_progress` (running when Codex stopped). |
 | `resumed` | resume requested | `false`: Codex started a fresh thread and the prior context did not carry over. |
 | `usage` | when reported | Cumulative token counts for the thread (`scope: "thread"`), earlier turns included; do not sum across results for one thread. Absent in `review`. |
 | `delegationId` | always | This run's `cancel` handle. |

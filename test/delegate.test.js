@@ -10,6 +10,8 @@ import { executeDelegate, envMs } from "../src/delegate.js";
 import { createOperationRegistry } from "../src/ops.js";
 import { DEFAULT_MODEL } from "../src/command.js";
 import { runCodexProcess } from "../src/run-codex.js";
+import { z } from "zod";
+import { delegateOutputShape } from "./output-shapes.js";
 
 const TO_MAX = ["low", "medium", "high", "xhigh", "max"];
 const TO_ULTRA = [...TO_MAX, "ultra"];
@@ -1096,3 +1098,54 @@ test("a partly malformed model entry raises no effort warning", async () => {
   assert.equal(out.status, "completed");
   assert.equal(out.warnings, undefined);
 });
+
+/** A real Codex stand-in that prints `items` as completed JSONL items in one turn, then completes. */
+async function itemsCodex(items) {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-items-"));
+  const script = path.join(dir, "codex.js");
+  const events = [
+    { type: "turn.started" },
+    ...items.map((item) => ({ type: "item.completed", item })),
+    { type: "turn.completed", usage: {} },
+  ];
+  await writeFile(
+    script,
+    [
+      "const argv = process.argv.slice(2);",
+      `for (const e of ${JSON.stringify(events)}) console.log(JSON.stringify(e));`,
+      "require('node:fs').writeFileSync(argv[argv.indexOf('--output-last-message') + 1], 'done');",
+    ].join("\n"),
+    "utf8"
+  );
+  return () => ({ command: process.execPath, commandArgs: [script], version: "0.175.0", warnings: [] });
+}
+
+for (const [name, items, execution] of [
+  [
+    "the run's tool calls reach the result in the documented shape",
+    [{ id: "c1", type: "command_execution", command: "bash -lc 'npm test'", exit_code: 1, status: "failed" }],
+    { toolCalls: { command_execution: 1 }, commands: [{ command: "npm test", exitCode: 1 }] },
+  ],
+  [
+    "a run without tool calls leaves execution out of the result",
+    [{ id: "a1", type: "agent_message", text: "done" }],
+    undefined,
+  ],
+]) {
+  test(name, async () => {
+    const out = await executeDelegate(
+      { spec: "x", mode: "ask", workspace: process.cwd() },
+      {
+        env: {},
+        operationRegistry: createOperationRegistry(),
+        readCatalog: async () => CATALOG,
+        resolve: await itemsCodex(items),
+        runProcess: (opts) => runCodexProcess({ ...opts, heartbeatMs: 0, drainMs: 60 }),
+      }
+    );
+    assert.equal(out.status, "completed", JSON.stringify(out));
+    assert.deepEqual(out.execution, execution);
+    const parsed = z.object(delegateOutputShape).strict().safeParse(out);
+    assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
+  });
+}

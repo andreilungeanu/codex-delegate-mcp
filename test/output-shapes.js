@@ -33,6 +33,25 @@ export const delegateOutputShape = {
     })
     .optional(),
   filesReportedByEditTools: z.array(z.string()).optional(),
+  execution: z
+    .object({
+      toolCalls: z.record(z.string(), z.number()),
+      commands: z
+        .array(
+          z
+            .object({
+              command: z.string(),
+              exitCode: z.number().int().optional(),
+              status: z.string().optional(),
+              runs: z.number().optional(),
+            })
+            .strict()
+        )
+        .optional(),
+      commandsOmitted: z.number().optional(),
+    })
+    .strict()
+    .optional(),
   plan: z
     .object({
       overview: z.string(),

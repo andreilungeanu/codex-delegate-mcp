@@ -321,6 +321,7 @@ export async function runCodexProcess({
     result,
     warnings,
     filesReportedByEditTools: [...events.reportedPaths],
+    execution: executionSummary(events.toolCalls),
   };
 }
 
@@ -344,6 +345,16 @@ function createEventReducer({ emit, onThreadId }) {
     notices: [],
     reportedPaths: new Set(),
     lastCommand: null,
+    // One record per item id, in first-seen order: Codex announces each item twice.
+    toolCalls: new Map(),
+  };
+
+  const recordToolCall = (item) => {
+    const command =
+      item.type === "command_execution" ? oneLine(agentCommand(String(item.command || item.command_line || ""))) : undefined;
+    const exitCode = Number.isInteger(item.exit_code) ? item.exit_code : undefined;
+    const status = typeof item.status === "string" ? item.status : undefined;
+    state.toolCalls.set(item.id ?? Symbol(), { type: item.type, command, exitCode, status });
   };
 
   /**
@@ -408,6 +419,7 @@ function createEventReducer({ emit, onThreadId }) {
       if (!started && (item.status === "failed" || item.status === "declined")) {
         state.nonSuccessfulItems.push(describeNonSuccessfulItem(item));
       }
+      if (typeof item.type === "string" && !NOT_TOOL_CALLS.has(item.type)) recordToolCall(item);
       if (item.type === "command_execution") {
         // Collapsed onto one line the way a reported command is — Codex sends a
         // multi-line script verbatim and both channels are read as one line. Not
@@ -544,10 +556,109 @@ export function readUsage(raw) {
   return { scope: "thread", ...Object.fromEntries(kept) };
 }
 
+// Codex reports a multi-line script verbatim, and a warning or a result field is read as one line.
+const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+
+// Not tool calls; a todo_list is one item Codex keeps updating for the whole turn.
+const NOT_TOOL_CALLS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
+
+// The newest commands, where a test run usually lands, plus older ones that failed.
+export const RECENT_COMMANDS = 8;
+export const OLDER_FAILED_COMMANDS = 5;
+const MAX_COMMAND_CHARS = 150;
+
+const commandFailed = (c) => (c.exitCode !== undefined && c.exitCode !== 0) || (c.status !== undefined && c.status !== "completed");
+
+/**
+ * Codex marks a non-zero exit `failed`, so a command's `status` is listed only when it has no exit code.
+ *
+ * @param {Map<unknown, { type: string, command?: string, exitCode?: number, status?: string }>} toolCalls
+ */
+export function executionSummary(toolCalls) {
+  const calls = [...toolCalls.values()];
+  if (!calls.length) return null;
+  // A Map, so a type such as "__proto__" is counted, not read off Object.
+  const types = new Map();
+  for (const c of calls) types.set(c.type, (types.get(c.type) ?? 0) + 1);
+  // Keyed by the full text, so two commands sharing a truncated prefix stay apart. Re-inserting
+  // moves a command to its last run.
+  const byText = new Map();
+  for (const c of calls) {
+    if (c.type !== "command_execution") continue;
+    const text = c.command ?? "";
+    const runs = (byText.get(text)?.runs ?? 0) + 1;
+    byText.delete(text);
+    byText.set(text, { runs, exitCode: c.exitCode, status: c.status });
+  }
+  const all = [...byText].map(([text, c]) => ({ text, ...c }));
+  const recent = all.slice(-RECENT_COMMANDS);
+  const olderFailed = all.slice(0, -RECENT_COMMANDS).filter(commandFailed).slice(-OLDER_FAILED_COMMANDS);
+  const listed = [...olderFailed, ...recent].map((c) => ({
+    command: c.text.length > MAX_COMMAND_CHARS ? c.text.slice(0, MAX_COMMAND_CHARS) + "…" : c.text,
+    ...(c.exitCode !== undefined ? { exitCode: c.exitCode } : {}),
+    ...(c.exitCode === undefined && c.status !== undefined && c.status !== "completed" ? { status: c.status } : {}),
+    ...(c.runs > 1 ? { runs: c.runs } : {}),
+  }));
+  /** @type {{ toolCalls: Record<string, number>, commands?: any[], commandsOmitted?: number }} */
+  const out = { toolCalls: Object.fromEntries(types) };
+  if (listed.length) out.commands = listed;
+  if (all.length > listed.length) out.commandsOmitted = all.length - listed.length;
+  return out;
+}
+
+const SHELL = /^(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?$/i;
+const SCRIPT_FLAG = /^(?:-l?c|-command|\/c)$/i;
+
+/**
+ * The script the agent wrote. Codex reports the argv it ran, POSIX-quoted, with the shell in front:
+ * `"C:\\...\\pwsh.exe" -Command 'npm test'`, `bash -lc ls`. Any other shape is returned as reported.
+ *
+ * @param {string} command
+ */
+export function agentCommand(command) {
+  const argv = shellWords(command);
+  if (!argv || argv.length < 3) return command;
+  const flags = argv.slice(1, -1);
+  const shell = argv[0].split(/[\\/]/).pop();
+  if (!SHELL.test(shell) || !SCRIPT_FLAG.test(flags.at(-1)) || !flags.every((f) => /^[-/]/.test(f))) {
+    return command;
+  }
+  return argv.at(-1);
+}
+
+/** POSIX shell words, or null for an unterminated quote. */
+function shellWords(text) {
+  const words = [];
+  let word = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "'") {
+      const end = text.indexOf("'", i + 1);
+      if (end < 0) return null;
+      word = (word ?? "") + text.slice(i + 1, end);
+      i = end;
+    } else if (c === '"') {
+      word ??= "";
+      for (i++; i < text.length && text[i] !== '"'; i++) {
+        if (text[i] === "\\" && '\\"$`'.includes(text[i + 1])) i++;
+        word += text[i];
+      }
+      if (i >= text.length) return null;
+    } else if (c === "\\") {
+      word = (word ?? "") + (text[++i] ?? "");
+    } else if (/\s/.test(c)) {
+      if (word !== null) words.push(word);
+      word = null;
+    } else {
+      word = (word ?? "") + c;
+    }
+  }
+  if (word !== null) words.push(word);
+  return words;
+}
+
 export function describeNonSuccessfulItem(item) {
   const kind = String(item?.type || "item");
-  // Codex reports a multi-line script verbatim, and a warning is read as one line.
-  const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
   // An MCP call has no command to quote; its server and tool are what the caller can
   // act on, and its error is the one line that says why.
   const detail =

@@ -7,7 +7,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import {
+  agentCommand,
   describeNonSuccessfulItem,
+  OLDER_FAILED_COMMANDS,
+  RECENT_COMMANDS,
   readUsage,
   meaningfulStderr,
   readAgentError,
@@ -1987,4 +1990,133 @@ test("a failed run's stderr warning leaves out the untrusted-config notice and k
 
   assert.equal(out.status, "failed");
   assert.equal(out.warnings.find((w) => w.startsWith("stderr:")), "stderr: error: config.toml is invalid");
+});
+
+/** A real Codex stand-in that prints `events` as JSONL, writes its final message and exits 0. */
+async function runEvents(events) {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-exec-"));
+  const resultFile = path.join(dir, "last.txt");
+  const script = path.join(dir, "codex.js");
+  await writeFile(
+    script,
+    `for (const e of ${JSON.stringify(events)}) console.log(JSON.stringify(e));\n` +
+      `require("node:fs").writeFileSync(${JSON.stringify(resultFile)}, "done");`,
+    "utf8"
+  );
+  return runCodexProcess({
+    command: process.execPath,
+    args: [script],
+    cwd: dir,
+    resultFile,
+    heartbeatMs: 0,
+    drainMs: 60,
+    timeoutMs: 15_000,
+  });
+}
+
+// Shaped as Codex 0.175.0 reports a command on Windows.
+const PWSH = String.raw`"C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe" -Command`;
+const commandItem = (id, command, status = "in_progress", exitCode = null) => ({
+  id, type: "command_execution", command, aggregated_output: "", exit_code: exitCode, status,
+});
+const started = (item) => ({ type: "item.started", item });
+const completed = (item) => ({ type: "item.completed", item });
+const ran = (id, command, exitCode) => [
+  started(commandItem(id, command)),
+  completed(commandItem(id, command, exitCode === 0 ? "completed" : "failed", exitCode)),
+];
+const turn = (items) => [{ type: "turn.started" }, ...items, { type: "turn.completed", usage: {} }];
+
+test("execution counts each tool call once by type and lists a repeated command once, at its last run", async () => {
+  const edit = { id: "e1", type: "file_change", changes: [{ path: "a.js", kind: "update" }], status: "in_progress" };
+  const mcp = { id: "m1", type: "mcp_tool_call", server: "docs", tool: "search", arguments: {}, status: "in_progress" };
+  const search = { id: "w1", type: "web_search", query: "node", action: { type: "search" } };
+  const todo = { id: "t1", type: "todo_list", items: [{ text: "fix", completed: false }] };
+  const out = await runEvents(turn([
+    ...ran("c1", `${PWSH} 'npm test'`, 1),
+    started(edit), completed({ ...edit, status: "completed" }),
+    started(mcp), completed({ ...mcp, status: "completed" }),
+    started(search), completed(search),
+    ...ran("c2", `${PWSH} 'npm test'`, 0),
+    completed({ id: "r1", type: "reasoning", text: "thinking" }),
+    started(todo), completed(todo),
+    completed({ id: "x1", type: "error", message: "a notice" }),
+    completed({ id: "a1", type: "agent_message", text: "Tests pass." }),
+  ]));
+  assert.equal(out.status, "completed");
+  assert.deepEqual(out.execution, {
+    toolCalls: { command_execution: 2, file_change: 1, mcp_tool_call: 1, web_search: 1 },
+    commands: [{ command: "npm test", exitCode: 0, runs: 2 }],
+  });
+});
+
+test("execution gives a status only to a command without an exit code", async () => {
+  const out = await runEvents(turn([
+    started(commandItem("c1", "bash -lc 'npm run dev'")),
+    completed(commandItem("c2", "bash -lc 'rm -rf build'", "declined")),
+    ...ran("c3", "bash -lc 'npm test'", 3),
+  ]));
+  assert.deepEqual(out.execution.commands, [
+    { command: "npm run dev", status: "in_progress" },
+    { command: "rm -rf build", status: "declined" },
+    { command: "npm test", exitCode: 3 },
+  ]);
+});
+
+// Commands run once each, in order: i fails with exit 2 when failing(i), else passes.
+const commandRun = (count, failing = () => false) =>
+  Array.from({ length: count }, (_, i) => ran(`c${i}`, `bash -lc 'step ${i}'`, failing(i) ? 2 : 0)).flat();
+
+test("execution lists the newest commands, passing ones included, and keeps older failures", async () => {
+  const events = commandRun(15, (i) => i === 1);
+  // Started early and never finished: a failure for this purpose, kept though older.
+  events.splice(4, 0, started(commandItem("bg", "bash -lc 'npm run dev'")));
+  events.push(...ran("long", `bash -lc '${"x".repeat(400)}'`, 0));
+  const out = await runEvents(turn(events));
+  assert.equal(out.execution.toolCalls.command_execution, 17);
+  assert.deepEqual(out.execution.commands.slice(0, 2), [
+    { command: "step 1", exitCode: 2 },
+    { command: "npm run dev", status: "in_progress" },
+  ]);
+  const recent = out.execution.commands.slice(2);
+  assert.equal(recent.length, RECENT_COMMANDS);
+  assert.deepEqual(recent.slice(0, -1).map((c) => c.command), ["step 8", "step 9", "step 10", "step 11", "step 12", "step 13", "step 14"]);
+  assert.deepEqual(recent.at(-1), { command: "x".repeat(150) + "…", exitCode: 0 });
+  assert.equal(out.execution.commandsOmitted, 17 - 2 - RECENT_COMMANDS);
+});
+
+test("execution keeps at most a few older failures, the newest of them", async () => {
+  const out = await runEvents(turn(commandRun(12 + RECENT_COMMANDS, (i) => i < 12)));
+  const older = out.execution.commands.slice(0, -RECENT_COMMANDS);
+  assert.deepEqual(older.map((c) => c.command), ["step 7", "step 8", "step 9", "step 10", "step 11"]);
+  assert.equal(older.length, OLDER_FAILED_COMMANDS);
+  assert.equal(out.execution.commandsOmitted, 12 - OLDER_FAILED_COMMANDS);
+});
+
+test("execution is absent when Codex called no tools", async () => {
+  const todo = { id: "t1", type: "todo_list", items: [] };
+  const out = await runEvents(turn([
+    completed({ id: "r1", type: "reasoning", text: "thinking" }),
+    started(todo), completed(todo),
+    completed({ id: "a1", type: "agent_message", text: "Nothing to do." }),
+  ]));
+  assert.equal(out.status, "completed");
+  assert.equal(out.execution, null);
+});
+
+test("agentCommand unquotes the script from the shell Codex ran it in", () => {
+  // The first three as Codex 0.175.0 quoted them on Windows.
+  const cases = [
+    [`${PWSH} "Write-Output 'it''s'"`, "Write-Output 'it''s'"],
+    [String.raw`${PWSH} "Write-Output \"a\\b\""`, String.raw`Write-Output "a\b"`],
+    [`${PWSH} 'Write-Output $PSVersionTable.PSVersion.Major'`, "Write-Output $PSVersionTable.PSVersion.Major"],
+    [String.raw`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Location'`, "Get-Location"],
+    ["bash -lc ls", "ls"],
+    [`/bin/zsh -lc 'npm test -- --grep "a b"'`, `npm test -- --grep "a b"`],
+    ["cmd.exe /c dir", "dir"],
+    ["git status", "git status"],
+    ["node -e 'x' extra", "node -e 'x' extra"],
+    ["bash -lc 'unterminated", "bash -lc 'unterminated"],
+  ];
+  for (const [reported, script] of cases) assert.equal(agentCommand(reported), script, reported);
 });
