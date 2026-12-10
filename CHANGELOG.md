@@ -6,6 +6,39 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-10
+
+### Added
+
+- The delegate result carries `execution` when Codex called a tool: a count per item type, and
+  the last commands with their exit codes, after up to 5 older ones that failed or did not complete.
+- `doctor` reads the installed package version at call time, so it is right after a plugin reload.
+
+### Changed
+
+- Resolving the Codex CLI no longer blocks the server, and a cancel during it ends the delegation.
+- The server instructions and the skill name `git status` beside the diff. The server
+  instructions, tool descriptions and skill state each fact once.
+- The skill says a resumed turn runs in the directory its thread started in, as Codex CLI 0.172.0
+  and later do.
+- `CONFIGURATION.md` is folded into `TECHNICAL.md` and no longer ships in the npm package.
+- The release workflow pins and checksums `mcp-publisher`, pins npm, and passes dispatch tags
+  through the environment.
+
+### Fixed
+
+- A `CODEX_DELEGATE_COMMAND` that fails `--version` is an error (`override_probe_failed`) instead
+  of falling back to another install.
+- `doctor deep`'s limit warning names the full windows and the latest reset, and says depleted
+  workspace credits wait on credits, not a reset.
+- `doctor` words a CLI that fails `--version` as a failed probe, not as not found, and no longer
+  repeats "Codex CLI not found".
+- Codex CLI 0.175.0's untrusted project-local config notice stays out of the stderr warning.
+- Timeout knobs above 2^31-1 ms are clamped to Node's timer limit instead of firing at once.
+- A workspace file whose name starts with `..` is reported relative to the workspace.
+- SECURITY.md no longer says a run records the repository as trusted. The docs and issue
+  templates correct stale facts.
+
 ## [3.3.0] - 2026-11-25
 
 ### Added
