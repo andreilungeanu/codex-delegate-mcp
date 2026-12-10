@@ -187,7 +187,7 @@ export async function readStartupCatalog({
   let command;
   let commandArgs;
   try {
-    ({ command, commandArgs = [] } = resolve({ env }));
+    ({ command, commandArgs = [] } = await resolve({ env }));
   } catch {
     return null;
   }

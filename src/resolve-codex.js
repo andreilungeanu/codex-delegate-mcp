@@ -2,7 +2,10 @@ import process from "node:process";
 import os from "node:os";
 import path from "node:path";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 export class CodexResolveError extends Error {
   constructor(message, { code = "codex_resolve_failed", details = {} } = {}) {
@@ -17,14 +20,17 @@ export class CodexResolveError extends Error {
  * Resolved on every call, never cached: `codex update` installs the new release beside
  * the old one, which stays on disk, so a stored path kept running the old CLI and refused
  * its new models until a restart. The lookup costs ~80ms on Windows (`where` plus
- * `codex --version`), which is small next to a delegation.
+ * `codex --version`), which is small next to a delegation. Aborting `signal` kills the probe in flight.
+ *
+ * @param {{ env?: NodeJS.ProcessEnv, platform?: string, homeDir?: string, runVersion?: any, lookupOnPath?: any, signal?: AbortSignal }} [options]
  */
-export function resolveCodex({
+export async function resolveCodex({
   env = process.env,
   platform = process.platform,
   homeDir = os.homedir(),
   runVersion = defaultRunVersion,
   lookupOnPath = whichOnPath,
+  signal,
 } = {}) {
   const warnings = [];
   const candidates = [];
@@ -54,7 +60,7 @@ export function resolveCodex({
   const standalone = findNewestStandalone(homeDir, platform);
   if (standalone) candidates.push({ command: standalone, source: "standalone" });
 
-  const pathLookup = lookupOnPath("codex", platform, env);
+  const pathLookup = await lookupOnPath("codex", platform, env, { signal });
   const which = typeof pathLookup === "string" ? pathLookup : pathLookup?.command;
   if (typeof pathLookup === "object" && pathLookup?.unusable) {
     warnings.push(
@@ -90,12 +96,14 @@ export function resolveCodex({
 
   let lastError = null;
   for (const candidate of candidates) {
+    // A cancel ends resolution here: no further candidate is probed.
+    signal?.throwIfAborted();
     try {
       // The version is reported, never gated on. A floor here could only ever say
       // "older than what we happened to test", and refusing an install on that
       // basis breaks setups that work to protect against ones we never tried.
       const commandArgs = candidate.commandArgs ?? [];
-      const version = parseVersion(runVersion(candidate.command, commandArgs));
+      const version = parseVersion(await runVersion(candidate.command, commandArgs, { signal }));
       return {
         command: candidate.command,
         // Go before every Codex argument: the bin script when an npm shim resolves to node.
@@ -162,21 +170,30 @@ function findNewestStandalone(homeDir, platform) {
 }
 
 /**
- * @returns {string | { command: string | null, commandArgs?: string[], shim?: string, unusable?: boolean } | null}
+ * @param {string} command
+ * @param {string} platform
+ * @param {NodeJS.ProcessEnv} env
+ * @param {{ run?: any, signal?: AbortSignal }} [options]
+ * @returns {Promise<string | { command: string | null, commandArgs?: string[], shim?: string, unusable?: boolean } | null>}
  */
-export function whichOnPath(command, platform, env, run = spawnSync) {
+export async function whichOnPath(command, platform, env, { run = execFileAsync, signal } = {}) {
   const probe = platform === "win32" ? "where" : "which";
-  // Synchronous: a hung probe freezes the server. SIGKILL: SIGTERM is catchable.
-  const result = run(probe, [command], {
-    encoding: "utf8",
-    env,
-    timeout: 5000,
-    killSignal: "SIGKILL",
-    windowsHide: true,
-    shell: false,
-  });
-  if (result.status !== 0) return null;
-  const lines = String(result.stdout || "")
+  let stdout;
+  try {
+    // SIGKILL: SIGTERM is catchable and would outlive the timeout.
+    ({ stdout } = await run(probe, [command], {
+      encoding: "utf8",
+      env,
+      signal,
+      timeout: 5000,
+      killSignal: "SIGKILL",
+      windowsHide: true,
+      shell: false,
+    }));
+  } catch {
+    return null;
+  }
+  const lines = String(stdout || "")
     .split(/\r?\n/)
     .map((s) => s.trim())
     .filter(Boolean);
@@ -219,22 +236,28 @@ export function readCmdShim(file, nodePath = process.execPath) {
   return null;
 }
 
-function defaultRunVersion(command, commandArgs = []) {
-  const result = spawnSync(command, [...commandArgs, "--version"], {
-    encoding: "utf8",
-    timeout: 5000,
-    killSignal: "SIGKILL",
-    windowsHide: true,
-    shell: false,
-  });
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new CodexResolveError(`codex --version failed (exit ${result.status})`, {
+/** @param {string} command @param {string[]} [commandArgs] @param {{ signal?: AbortSignal }} [options] */
+async function defaultRunVersion(command, commandArgs = [], { signal } = {}) {
+  try {
+    const { stdout, stderr } = await execFileAsync(command, [...commandArgs, "--version"], {
+      encoding: "utf8",
+      signal,
+      timeout: 5000,
+      killSignal: "SIGKILL",
+      windowsHide: true,
+      shell: false,
+    });
+    return `${stdout || ""}${stderr || ""}`;
+  } catch (err) {
+    // execFile reports its own timeout as a kill with no code.
+    if (err?.killed) throw Object.assign(new Error(`spawn ${command} ETIMEDOUT`), { code: "ETIMEDOUT" });
+    // A spawn failure or a cancel passes through; an exit, by code or by signal, is the CLI's answer.
+    if (typeof err?.code !== "number" && !err?.signal) throw err;
+    throw new CodexResolveError(`codex --version failed (exit ${err.code})`, {
       code: "version_probe_failed",
-      details: { stderr: String(result.stderr || "").slice(0, 400) },
+      details: { stderr: String(err.stderr || "").slice(0, 400) },
     });
   }
-  return `${result.stdout || ""}${result.stderr || ""}`;
 }
 
 /** @returns {[number, number, number] | null} */

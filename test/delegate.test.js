@@ -12,6 +12,7 @@ import { DEFAULT_MODEL } from "../src/command.js";
 import { runCodexProcess } from "../src/run-codex.js";
 import { z } from "zod";
 import { delegateOutputShape } from "./output-shapes.js";
+import { resolveCodex } from "../src/resolve-codex.js";
 
 const TO_MAX = ["low", "medium", "high", "xhigh", "max"];
 const TO_ULTRA = [...TO_MAX, "ultra"];
@@ -442,6 +443,30 @@ test("a cancel during the review preflight runs no Codex probe after it", async 
   assert.equal(result.status, "interrupted");
   assert.equal(result.reason, "cancelled");
   assert.equal(resolved, 0, "Codex was resolved after the cancel");
+});
+
+// The --version probe never answers, so only the cancel can end it before its 5 s bound.
+test("a cancel while Codex resolves ends the delegation without waiting out the probe", { timeout: 30_000 }, async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-resolve-"));
+  const script = path.join(dir, "codex.js");
+  await writeFile(script, "setInterval(() => {}, 1000);", "utf8");
+  const registry = createOperationRegistry();
+  const run = executeDelegate(
+    { spec: "x", mode: "ask", workspace: process.cwd() },
+    {
+      ...delegateOptions("unused"),
+      operationRegistry: registry,
+      resolve: (opts) =>
+        resolveCodex({ ...opts, homeDir: path.join(dir, "no-home"), lookupOnPath: () => ({ command: process.execPath, commandArgs: [script] }) }),
+    }
+  );
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const started = Date.now();
+  const [result, cancelled] = await Promise.all([run, registry.cancel({})]);
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(result.status, "interrupted");
+  assert.equal(result.reason, "cancelled");
+  assert.ok(Date.now() - started < 2500, `the cancel took ${Date.now() - started} ms`);
 });
 
 test("a delegation that arrives once shutdown began starts no Codex", async () => {

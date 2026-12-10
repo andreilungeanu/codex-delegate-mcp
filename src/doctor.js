@@ -46,7 +46,7 @@ export async function runDoctor({
   /** @type {any} */
   let agent = { found: false };
   try {
-    const resolved = resolve({ env });
+    const resolved = await resolve({ env });
     agent = {
       found: true,
       command: resolved.command,

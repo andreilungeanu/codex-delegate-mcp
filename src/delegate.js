@@ -116,7 +116,13 @@ export async function executeDelegate(rawArgs, options = {}) {
     if (request.mode === "review") await preflight({ workspace: request.workspace, reviewTarget: request.reviewTarget });
     if (cancelled()) return cancelledBeforeSpawn();
     // Resolver notes describe the setup, not this run — doctor reports them when resolution fails.
-    codex = resolve({ env });
+    try {
+      codex = await resolve({ env, signal: controller.signal });
+    } catch (err) {
+      // A cancel kills the probe in flight, so the error is the cancel's.
+      if (!cancelled()) throw err;
+    }
+    if (cancelled()) return cancelledBeforeSpawn();
     const commandArgs = codex.commandArgs ?? [];
     const trusted = await assertKnownModel(request.model, { command: codex.command, commandArgs, readCatalog, catalog });
     if (cancelled()) return cancelledBeforeSpawn();
