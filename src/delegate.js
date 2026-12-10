@@ -22,15 +22,8 @@ import { createOperationRegistry } from "./ops.js";
 import { preflightReviewTarget } from "./git-preflight.js";
 import { codedError } from "./errors.js";
 
-/**
- * Deadline for the model preflight. An unknown model costs ~2.5s at the API; this cannot.
- * Not lower: `debug models` answers from Codex's cache in ~78ms, but fetches the catalog
- * again once that cache is five minutes old or was written by another CLI version —
- * 779-855ms measured on Windows against four never-run builds. A deadline under that fails
- * open on exactly the first call of a session, which is when an unusual model name is most
- * likely to be tried. A slower fetch still fails open (1817ms measured on 0.159.3), and the
- * API's own error answers instead.
- */
+// Under the ~2.5s an unknown model costs at the API. Not lower: a session's first call usually
+// refetches the catalog, and that is when an unusual model name is most likely.
 const MODEL_CHECK_MS = 1000;
 
 /**
@@ -174,11 +167,8 @@ export async function executeDelegate(rawArgs, options = {}) {
   let reason = processResult.reason;
   let result = processResult.result;
   if (request.mode === "plan" && status === "completed") {
-    // Plan mode promised structured output: the final message IS the plan JSON,
-    // so returning it verbatim in `result` would ship the same payload twice.
-    // Once it parses, `plan` carries the structure and `result` keeps only the
-    // overview. Text that is not a valid plan fails the result contract:
-    // `failed` / `result-unavailable` / empty `result`.
+    // The final message is the plan JSON: `plan` carries it and `result` only the overview, so the
+    // payload is not sent twice.
     let parsed;
     try {
       parsed = JSON.parse(result);
@@ -203,9 +193,7 @@ export async function executeDelegate(rawArgs, options = {}) {
   return {
     result: planResult ?? result,
     status,
-    // Every outcome that is not `completed` names its own reason, cancellation
-    // included: the run reads the cancel flag on the exit that decides the outcome,
-    // so there is nothing left for this layer to add.
+    // The run names a reason for every outcome but `completed`, cancellation included.
     reason,
     threadId: processResult.threadId || undefined,
     delegationId,
@@ -221,11 +209,6 @@ export async function executeDelegate(rawArgs, options = {}) {
   };
 }
 
-/**
- * Output validation rejects the payload *after* the run finished, so one
- * malformed field costs the caller the entire result. An exit code we cannot
- * vouch for is worth less than the thread id and file list it would take down.
- */
 function toExitCode(value) {
   return Number.isInteger(value) ? value : undefined;
 }
@@ -237,31 +220,17 @@ export function envMs(raw, fallback) {
   return Number.isFinite(value) && value > 0 ? Math.min(value, 2 ** 31 - 1) : fallback;
 }
 
-/**
- * The default, and any slug in the catalog read at startup, is not worth a process to
- * confirm — `doctor deep` is what reports the default going missing. Anything else is
- * either a typo or a model that shipped after the server started, and only the CLI can
- * tell those apart, so ask it again.
- *
- * Hidden models pass: `visibility` decides what a caller is offered, not what the API
- * serves, and refusing one the CLI would have run is worse than the error this replaces.
- * The message names only the advertised set, so nobody is pointed at an internal model.
- *
- * A catalog that cannot be read objects to nothing. The deadline is well under the ~2.5s
- * an unknown model costs at the API: a probe that hung longer than the failure it
- * prevents would be a regression on every call that names an unadvertised model.
- *
- * Returns the catalog it trusted — the startup snapshot, or the read it made — so the
- * reasoning level is checked against the same answer without a second process.
- */
+/** Returns the catalog it trusted, for the reasoning-level check without a second process. */
 async function assertKnownModel(model, { command, commandArgs, readCatalog, catalog }) {
+  // Not worth a process: `doctor deep` reports the default going missing.
   if (model === DEFAULT_MODEL || catalogSlugs(catalog).includes(model)) return catalog;
+  // A typo or a model newer than the server, which only the CLI can tell apart.
   const models = await readCatalog({ command, commandArgs, timeoutMs: MODEL_CHECK_MS });
   const slugs = catalogSlugs(models);
+  // Hidden models pass: `visibility` decides what a caller is offered, not what the API serves.
   if (slugs.length === 0 || slugs.includes(model)) return models;
   const offered = listedSlugs(models);
-  // No fallback to every slug: with nothing listed it would name the hidden models, which this
-  // message promises not to do.
+  // Advertised slugs only, even when there are none, so the message never names a hidden model.
   throw codedError(
     "invalid_model",
     offered.length
@@ -271,10 +240,8 @@ async function assertKnownModel(model, { command, commandArgs, readCatalog, cata
 }
 
 /**
- * A level the model's catalog entry does not list is warned on, never refused: the catalog
- * is not the whole truth. `none` was accepted by luna and sol on CLI 0.156.1 though no
- * entry listed it, and `ultra` on a luna model is lowered to `max`. A model the catalog has no
- * levels for, or no catalog at all, says nothing either way.
+ * An unlisted level is warned on, never refused: Codex has accepted `none` on luna and sol though their
+ * entries did not list it, and lowers `ultra` on a luna model to `max`.
  *
  * @param {{ model: string, reasoningEffort?: string }} request
  * @param {any[] | null | undefined} models

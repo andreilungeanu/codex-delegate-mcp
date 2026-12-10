@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-export class CodexResolveError extends Error {
+class CodexResolveError extends Error {
   constructor(message, { code = "codex_resolve_failed", details = {} } = {}) {
     super(message);
     this.name = "CodexResolveError";
@@ -17,10 +17,9 @@ export class CodexResolveError extends Error {
 }
 
 /**
- * Resolved on every call, never cached: `codex update` installs the new release beside
- * the old one, which stays on disk, so a stored path kept running the old CLI and refused
- * its new models until a restart. The lookup costs ~80ms on Windows (`where` plus
- * `codex --version`), which is small next to a delegation. Aborting `signal` kills the probe in flight.
+ * Resolved on every call, never cached: `codex update` installs the new release beside the old one,
+ * which stays on disk, and a stored path would run the old CLI, without its new models, until a restart.
+ * The lookup costs ~80ms on Windows (`where` plus `codex --version`). Aborting `signal` kills the probe.
  *
  * @param {{ env?: NodeJS.ProcessEnv, platform?: string, homeDir?: string, runVersion?: any, lookupOnPath?: any, signal?: AbortSignal }} [options]
  */
@@ -48,7 +47,7 @@ export async function resolveCodex({
         code: "override_missing",
       });
     }
-    // Node cannot spawn a .cmd without cmd.exe, so a pinned npm or pnpm shim runs its target, as on PATH.
+    // A pinned npm or pnpm shim runs its target, as one on PATH does.
     const shimTarget = platform === "win32" && /\.cmd$/i.test(override) ? readCmdShim(override) : null;
     candidates.push(
       shimTarget
@@ -68,8 +67,6 @@ export async function resolveCodex({
     );
   }
   if (which) {
-    // Prefer the standalone binary on Windows: a PATH entry that turns out to be
-    // a wrapper cannot be spawned directly, and we know the standalone is an .exe.
     if (platform === "win32" && standalone) {
       warnings.push(
         "Preferring the standalone Codex binary on Windows: a PATH entry can be a wrapper rather than a directly spawnable executable."
@@ -99,9 +96,8 @@ export async function resolveCodex({
     // A cancel ends resolution here: no further candidate is probed.
     signal?.throwIfAborted();
     try {
-      // The version is reported, never gated on. A floor here could only ever say
-      // "older than what we happened to test", and refusing an install on that
-      // basis breaks setups that work to protect against ones we never tried.
+      // Reported, never gated on: a floor could only say "older than what was tested", and refusing an
+      // install on that basis breaks setups that work.
       const commandArgs = candidate.commandArgs ?? [];
       const version = parseVersion(await runVersion(candidate.command, commandArgs, { signal }));
       return {
@@ -126,16 +122,12 @@ export async function resolveCodex({
     }
   }
 
-  if (lastError) {
-    // Re-wrap only to carry the notes: the message and code stay the caller's
-    // contract, and a plain error from a probe keeps its shape when there is
-    // nothing to add.
-    if (!warnings.length) throw lastError;
-    throw new CodexResolveError(lastError.message || "Failed to resolve a usable Codex CLI.", {
-      code: lastError.code ?? "codex_resolve_failed",
-      details: { ...lastError.details, warnings },
-    });
-  }
+  // Re-wrapped only to carry the notes; the message and code stay the probe's.
+  if (!warnings.length) throw lastError;
+  throw new CodexResolveError(lastError.message || "Failed to resolve a usable Codex CLI.", {
+    code: lastError.code ?? "codex_resolve_failed",
+    details: { ...lastError.details, warnings },
+  });
 }
 
 function findNewestStandalone(homeDir, platform) {
@@ -215,7 +207,7 @@ export async function whichOnPath(command, platform, env, { run = execFileAsync,
  * target gets this server's node, as the shim does when no node.exe sits beside it.
  * @returns {{ command: string, commandArgs: string[] } | null}
  */
-export function readCmdShim(file, nodePath = process.execPath) {
+function readCmdShim(file, nodePath = process.execPath) {
   let text;
   try {
     if (statSync(file).size > 64 * 1024) return null;

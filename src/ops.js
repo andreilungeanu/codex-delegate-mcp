@@ -1,20 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { codedError } from "./errors.js";
 
-/**
- * Owns the in-flight delegations. Cancel can run while delegate awaits.
- *
- * Two structures, not one: `#active` is keyed by a delegation id this server
- * mints, because that id exists from the moment a run is acquired, while Codex's
- * thread id only arrives once the child announces it — a run that wedges before
- * then would otherwise have no handle at all. `#byThread` maps thread id to a
- * *set* of delegation ids, because a resume shares its thread id with the turn it
- * resumes: both are live, both are cancellable, and storing one delegation per
- * thread id would let whichever finished first deregister the other.
- */
+/** Owns the in-flight delegations. Cancel can run while delegate awaits. */
 class OperationRegistry {
+  // By a delegation id this server mints: it exists from acquire, and a run that wedges before Codex
+  // names a thread has no other handle.
   /** @type {Map<string, any>} */
   #active = new Map();
+  // A set per thread: a resume shares its thread id with the turn it resumes, both live, and one id per
+  // thread would let whichever finished first deregister the other.
   /** @type {Map<string, Set<string>>} */
   #byThread = new Map();
   #closed = false;
@@ -58,15 +52,14 @@ class OperationRegistry {
   }
 
   /**
-   * `id` names either a delegation id or a Codex thread id; a thread id cancels
-   * every delegation running on it. Omitting it cancels everything active: with
-   * several running there is no defensible way to pick one. Cause `shutdown` also
-   * refuses every later acquire, so no delegation starts Codex past the server's exit.
+   * `id` is a delegation id, or a thread id that cancels every run on it. Omitting it cancels everything
+   * active: with several running there is no defensible way to pick one.
    *
    * @param {{ id?: string | null, threadId?: string | null, cause?: string }} [options]
    */
   async cancel({ id = null, threadId = null, cause = "user" } = {}) {
     const wanted = id || threadId || null;
+    // Every later acquire is refused, so no delegation starts Codex past the server's exit.
     if (cause === "shutdown") this.#closed = true;
 
     if (!wanted) {

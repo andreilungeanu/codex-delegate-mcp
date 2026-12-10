@@ -3,21 +3,20 @@ import { stopChild } from "./proc.js";
 import { VERSION } from "./version.js";
 
 /** A window at or above this share of its limit is raised as a warning. */
-export const USAGE_WARN_PERCENT = 80;
+const USAGE_WARN_PERCENT = 80;
 
 /**
- * `account/rateLimits/read` from `codex app-server`: no model call. app-server is experimental
- * in Codex's help, so anything but a well-formed answer is null. It exits once stdin closes
- * (measured ~10ms, CLI 0.171.0); the kill is for one that never answers.
+ * `account/rateLimits/read` from `codex app-server`, no model call; experimental in Codex's help, so
+ * anything but a well-formed answer is null. It exits once stdin closes; the kill is for one that hangs.
  *
- * @param {{ command?: string | null, commandArgs?: string[], timeoutMs?: number, spawnImpl?: typeof spawn }} options
+ * @param {{ command?: string | null, commandArgs?: string[], timeoutMs?: number }} options
  * @returns {Promise<any | null>}
  */
-export async function readRateLimits({ command, commandArgs = [], timeoutMs = 10_000, spawnImpl = spawn }) {
+export async function readRateLimits({ command, commandArgs = [], timeoutMs = 10_000 }) {
   if (!command) return null;
   let child;
   try {
-    child = spawnImpl(command, [...commandArgs, "app-server"], {
+    child = spawn(command, [...commandArgs, "app-server"], {
       stdio: ["pipe", "pipe", "ignore"],
       windowsHide: true,
       shell: false,

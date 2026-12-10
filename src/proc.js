@@ -38,14 +38,15 @@ function descendantPids(pid) {
 }
 
 // On win32 a plain kill reaches only the launcher; taskkill /T takes the tree. False when taskkill
-// failed or stalled. Its 128 is a process that ended before taskkill reached it: the launcher, or a
-// short-lived command during the walk (measured).
+// failed or stalled.
 export async function treeKill(pid, { childAlive = true } = {}) {
   if (!pid) return true;
   if (process.platform === "win32") {
     // An exited leader has no tree left for taskkill to walk, and its pid may be reused.
     if (!childAlive) return true;
     return /** @type {Promise<boolean>} */ (new Promise((resolve) => {
+      // Exit 128 is a process that ended before taskkill reached it: the launcher, or a short-lived
+      // command during the walk (measured).
       execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: KILL_WAIT_MS, killSignal: "SIGKILL" }, (err) => resolve(!err || err.code === 128));
     }));
   }
@@ -68,8 +69,7 @@ const stops = new WeakMap();
 
 /**
  * Kills child's tree, its own handle too when the tree kill fails, and waits for the exit within
- * KILL_WAIT_MS. True when the exit was seen and the tree kill succeeded. Once per child: every later
- * call gets the same promise.
+ * KILL_WAIT_MS. True when the exit was seen and the tree kill succeeded.
  * @param {any} child
  * @returns {Promise<boolean>}
  */

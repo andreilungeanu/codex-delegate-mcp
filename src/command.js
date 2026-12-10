@@ -7,9 +7,7 @@ import { codedError } from "./errors.js";
 /** @type {readonly [string, ...string[]]} */
 export const MODES = Object.freeze(["agent", "plan", "ask", "review"]);
 
-/**
- * Default worker — orchestrator overrides only when the user asks.
- */
+/** Default worker — orchestrator overrides only when the user asks. */
 export const DEFAULT_MODEL = "gpt-6-luna";
 
 /**
@@ -19,17 +17,14 @@ export const DEFAULT_MODEL = "gpt-6-luna";
 export const DEFAULT_REASONING_EFFORT = "xhigh";
 
 /**
- * Leave headroom under the Windows CreateProcess ~32k limit. Review on Windows only: every
- * other mode sends the brief on stdin, and Linux and macOS allow far longer arguments.
+ * Headroom under the 32,767-char Windows CreateProcess limit. Review on Windows only: every other mode
+ * sends the brief on stdin, and Linux and macOS allow far longer arguments.
  */
-export const MAX_REVIEW_ARGV_CHARS = 28_000;
+const MAX_REVIEW_ARGV_CHARS = 28_000;
 
 /**
- * Codex reads the prompt from stdin when the positional is `-`. The brief goes that
- * way so it never lands in a command line, which any local process can read
- * (`/proc/<pid>/cmdline`, or WMI on Windows) — and briefs are told to quote the user's
- * exact values. It also lifts the argv length limit off the brief, since only the
- * flags are left in argv. Review mode cannot use it; see buildReviewArgs.
+ * `-` makes Codex read the prompt from stdin. A brief quotes the user's exact values, and any local
+ * process can read a command line (`/proc/<pid>/cmdline`, WMI); stdin also lifts the argv length limit.
  */
 const STDIN_PROMPT = "-";
 
@@ -75,13 +70,8 @@ export function buildCodexArgs(request, { resultFile, outputSchemaFile, platform
 }
 
 /**
- * Length of the win32 command line Node builds from this argv, plus one
- * separator per token. The rule is the one CommandLineToArgvW reads back:
- * a token is quoted when it is empty or holds whitespace or a quote, and
- * inside quotes backslashes double only when they precede a quote or run
- * to the end of the token. This gates review mode's hard argv refusal, so an
- * undercount here passes a command line the OS refuses with ENAMETOOLONG; the
- * gate leaves 4,767 chars of headroom under the 32,767 limit.
+ * Length of the win32 command line Node builds from this argv, quoted as CommandLineToArgvW reads it
+ * back, plus one separator per token. An undercount passes a command line the OS refuses with ENAMETOOLONG.
  */
 export function estimateArgvChars(args) {
   let total = 0;
@@ -158,26 +148,24 @@ function buildReviewArgs(request, { resultFile, platform }) {
     "--skip-git-repo-check",
     ...reviewTargetArgs(request.reviewTarget),
   ];
-  // No stdin: `exec review` rejects a positional prompt alongside a target, so the
-  // brief has to keep travelling in argv here — command line and cap included.
+  // No stdin: `exec review` rejects a positional prompt alongside a target, so the brief goes in argv,
+  // on the command line and under the cap.
   if (platform === "win32") assertReviewArgvLength(args);
   return { kind: "review", args, stdin: null };
 }
 
 function commonFlags(request, resultFile, outputSchemaFile) {
-  // On unless the caller opts out. Drives Codex's `web_search` and nothing else.
+  // Drives Codex's `web_search` and nothing else.
   const webSearch = request.webSearch !== false;
   const args = [
     "--json",
     "--output-last-message",
     resultFile,
-    // Every flag here then means what it says. Without it the user's own
-    // ~/.codex config is merged in and can change model, effort or anything else
-    // under a run the caller believes it fully specified.
+    // Without it the user's ~/.codex config is merged in and can change model, effort or anything else
+    // the caller set.
     "--ignore-user-config",
-    // Without this an unknown `-c` key is accepted in silence. Flags already
-    // error; `--disable` already refuses an unknown feature. This closes the `-c`
-    // half at config-parse time. `--ignore-user-config` already loads no toml.
+    // Without it an unknown `-c` key is accepted in silence. Flags and `--disable` already refuse unknown
+    // names, and `--ignore-user-config` loads no toml to check.
     "--strict-config",
     "--disable",
     "hooks",
@@ -186,7 +174,6 @@ function commonFlags(request, resultFile, outputSchemaFile) {
     `web_search=${tomlString(webSearch ? "live" : "disabled")}`,
   ];
 
-  // Fast mode is opt-in.
   if (request.fast === true) {
     args.push("-c", 'service_tier="fast"', "-c", "features.fast_mode=true");
   }
@@ -224,15 +211,14 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
   const mode = raw.mode ?? "agent";
   if (!MODES.includes(mode)) throw codedError("invalid_mode", `mode must be one of ${MODES.join(", ")}`);
 
-  // Required: an omitted workspace used to mean this server's directory (npx cache
-  // or $HOME), and the run completed against a tree nobody asked about.
+  // Required: this server's own directory is the npx cache or $HOME, a tree nobody asked about.
   if (!raw.workspace || !String(raw.workspace).trim()) {
     throw codedError(
       "invalid_workspace",
       "workspace is required: name the directory Codex should work in"
     );
   }
-  // A missing path used to be created by Codex's first write, so a typo looked like success.
+  // Codex's first write would create a missing path, and a typo would look like success.
   const workspace = path.resolve(cwd, String(raw.workspace).trim());
   let workspaceStat;
   try {
@@ -244,7 +230,6 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
     throw codedError("invalid_workspace", `workspace is not a directory: ${workspace}`);
   }
 
-  // Live web search is on unless the caller opts out.
   const webSearch = raw.webSearch !== false;
 
   let resumeThreadId;

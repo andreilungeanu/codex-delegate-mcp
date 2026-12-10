@@ -6,14 +6,8 @@ import { codedError } from "./errors.js";
 const execFileAsync = promisify(execFile);
 
 /**
- * `codex exec review` treats a missing repository or an unresolvable base as
- * something to explain in its final message: the turn completes, no tool call
- * fails, and the bridge has nothing to hand back but prose the caller was told it
- * could skim. Both are decidable before spawning, so they are decided here.
- *
- * A git that will not run at all answers nothing and therefore blocks nothing —
- * refusing a run because the check itself is unavailable would be worse than the
- * failure it guards against.
+ * `codex exec review` explains a missing repository or an unresolvable base in its final message,
+ * and the turn completes with nothing failed. Both are decidable before spawning.
  *
  * @param {{
  *   workspace?: string,
@@ -30,6 +24,7 @@ export async function preflightReviewTarget({
   const git = gitRunner(workspace, execFileImpl);
 
   const repo = await git(["rev-parse", "--git-dir"]);
+  // A git that will not run blocks nothing: an unavailable check is no reason to refuse a run.
   if (repo.status === "unknown") return;
   if (repo.status === "no") {
     throw codedError(
@@ -46,15 +41,9 @@ export async function preflightReviewTarget({
 }
 
 /**
- * Codex resolves a bare branch name against the remotes too — `main` finds
- * `origin/main` in a checkout that has no local `main`, which is every CI clone
- * and any repo whose base branch was deleted after a merge. Checking only local
- * refs would refuse reviews Codex performs perfectly well, and a guard stricter
- * than the thing it guards is worse than no guard: a vague review is a poor
- * answer, but a refused one is no answer, with nothing telling the caller to retry.
- *
- * This is a model of someone else's resolution rules, so it is biased permissive
- * on purpose: reject only a ref that nothing here could resolve.
+ * Codex resolves a bare branch against the remotes too: `main` finds `origin/main` in a CI clone or
+ * once the local branch is deleted. Biased permissive, as a model of Codex's rules: a vague review is a
+ * poor answer and a refused one none, so only a ref nothing here resolves is refused.
  */
 async function requireResolvableBase(git, workspace, branch) {
   if ((await git(["rev-parse", "--verify", "--quiet", `${branch}^{commit}`])).status !== "no") {
@@ -92,14 +81,14 @@ export async function isGitRepo(workspace, execFileImpl = execFileAsync) {
 function gitRunner(workspace, execFileImpl) {
   return async (args) => {
     try {
-      // GIT_TERMINAL_PROMPT=0 refuses a prompt on stdin that is not there.
-      // SIGKILL: SIGTERM is catchable and would outlive the timeout.
-      // Paging needs no flag — git only pages to a terminal, and execFile gives it a pipe.
+      // Paging needs no flag: git only pages to a terminal, and execFile gives it a pipe.
       const { stdout } = await execFileImpl("git", args, {
         cwd: workspace,
         encoding: "utf8",
+        // Refuses a prompt on stdin that is not there.
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
         timeout: 5000,
+        // SIGTERM is catchable and would outlive the timeout.
         killSignal: "SIGKILL",
         windowsHide: true,
         shell: false,

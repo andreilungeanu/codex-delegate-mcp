@@ -3,22 +3,14 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-/** The catalog runs to ~280 KB and every model adds to it; the 1 MB default would start failing. */
+/** The catalog grows with every model Codex ships; execFile's 1 MB default maxBuffer would fail the read. */
 const MAX_CATALOG_BYTES = 8 * 1024 * 1024;
 
 /**
- * `codex debug models` renders the model catalog as JSON without spending quota. Read
- * rather than assumed: a copied list goes stale — `xhigh`, `max` and `ultra` each shipped
- * upstream and stayed unreachable here until someone compared the two lists by hand, and
- * a hand-kept model list missed each model Codex shipped between two of this bridge's
- * releases.
- *
- * Returns null instead of throwing. Every caller treats a catalog it cannot read as one
- * that objects to nothing: `debug` is a debugging surface and can move, and neither
- * diagnostics nor a delegation should fail because it did.
- *
- * Not `--bundled`, which skips the refresh and answers a different catalog.
- * Refusing a model on that dump would refuse one the live CLI would have run.
+ * The catalog `codex debug models` prints, without spending quota: a copied list goes stale with each
+ * model and level Codex ships. Codex answers from its cache in ~0.1s while that is under five minutes
+ * old and from the same CLI version, and otherwise fetches it again: ~0.6-1.8s on Windows. Null on any
+ * failure, which every caller reads as no objection: `debug` is a debugging surface and can move.
  *
  * @param {{ command?: string | null, commandArgs?: string[], execFileImpl?: any, timeoutMs?: number }} options
  * @returns {Promise<any[] | null>}
@@ -27,6 +19,8 @@ export async function readModelCatalog({ command, commandArgs = [], execFileImpl
   if (!command) return null;
   let stdout = "";
   try {
+    // Not `--bundled`: it skips the fetch and answers a different catalog, which could refuse a model
+    // the live CLI runs.
     ({ stdout } = await execFileImpl(command, [...commandArgs, "debug", "models"], {
       encoding: "utf8",
       timeout: timeoutMs,
@@ -47,12 +41,12 @@ export async function readModelCatalog({ command, commandArgs = [], execFileImpl
   }
 }
 
-/** The slugs a caller may name, hidden ones included — see assertKnownModel. */
+/** The slugs a caller may name, hidden ones included. */
 export function catalogSlugs(models) {
   return (models || []).map((model) => model?.slug).filter((slug) => typeof slug === "string");
 }
 
-/** The slugs a caller is offered. `visibility` decides what to advertise, not what runs. */
+/** The slugs a caller is offered. */
 export function listedSlugs(models) {
   return (models || [])
     .filter((model) => model?.visibility === "list")

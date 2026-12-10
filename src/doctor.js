@@ -193,9 +193,8 @@ async function checkHelpSurfaces(agent, execFileImpl, warnings) {
 }
 
 /**
- * `codex debug models` prints the catalog without spending quota. The model and
- * reasoningEffort fields are described from it at startup, so the only names left to check
- * against it are the two defaults this bridge pins itself.
+ * The model and reasoningEffort fields are described from the catalog at startup, so only the two
+ * defaults this bridge pins are checked against it.
  */
 async function probeModelCatalog(agent, execFileImpl, warnings) {
   const all = await readModelCatalog({ command: agent.command, commandArgs: agent.commandArgs, execFileImpl, timeoutMs: PROBE_TIMEOUT_MS });

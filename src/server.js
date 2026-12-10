@@ -95,16 +95,13 @@ export async function runCancelTool({ args = {}, operationRegistry }) {
  * @param {any} ctx
  * @returns {(message: string) => void}
  */
-export function progressNotifier(ctx) {
+function progressNotifier(ctx) {
   const progressToken = ctx?.mcpReq?._meta?.progressToken;
   if (progressToken == null) return () => {};
   let progress = 0;
   return (message) => {
-    // notify is async: a rejection settles outside this try, and an
-    // unhandled one exits the process — taking every concurrent delegation with
-    // it. A host that drops mid-run is the trigger, and the heartbeat drives this
-    // path all turn. The try stays for a sync throw, which lands while the call
-    // is still being made and so before Promise.resolve can wrap it.
+    // A host that drops mid-run rejects notify, and an unhandled rejection exits the server with every
+    // delegation in it. The try is for a sync throw, which Promise.resolve cannot wrap.
     try {
       Promise.resolve(
         ctx.mcpReq.notify({
@@ -162,19 +159,15 @@ export async function runDelegateTool({
 }
 
 /**
- * Deadline for the catalog read at startup. `codex debug models` answers from Codex's own
- * cache while it is under five minutes old and was written by the same CLI version, and
- * fetches the catalog again otherwise — the usual state when a session starts, and more
- * often beside the Codex app, whose own CLI builds share the cache: 614-1817ms measured on
- * Windows with CLI 0.159.3, against ~100ms from a fresh cache. 5s is the budget Codex gives its own catalog refresh
- * after a login change, well inside the 30s Codex and Claude Code allow a server to start.
+ * A session usually starts with a catalog refetch, more so beside the Codex app, whose CLI builds share
+ * the cache. 5s is Codex's own budget for a refresh after a login change, inside the 30s Codex and Claude
+ * Code allow a server to start.
  */
 const STARTUP_CATALOG_MS = 5000;
 
 /**
  * The catalog the model field is described from, read once before the transport starts: a
- * host asks for the tool list when it connects and keeps it for the session. Null when no
- * CLI resolves or it does not answer in time.
+ * host asks for the tool list when it connects and keeps it for the session.
  *
  * @param {{ env?: NodeJS.ProcessEnv, resolve?: any, readCatalog?: any }} [options]
  * @returns {Promise<any[] | null>}
@@ -210,9 +203,7 @@ function describeModelField(catalog) {
 }
 
 /**
- * The levels the same catalog lists, and which models stop short of the highest. The catalog
- * lists each model's levels lowest first, so the last is its top. Without a list it points at
- * doctor, as the model field does.
+ * The catalog lists each model's levels lowest first, so the last is its top.
  *
  * @param {any[] | null} catalog
  */
@@ -413,7 +404,7 @@ export function buildServer({
  * @param {McpServer} server
  * @param {any} ctx
  */
-export function clientInfoOf(server, ctx) {
+function clientInfoOf(server, ctx) {
   const envelope = ctx?.mcpReq?.envelope;
   return {
     capabilities: server.server.getClientCapabilities() ?? envelope?.[CLIENT_CAPABILITIES_META_KEY],
@@ -431,10 +422,8 @@ if (process.argv[1]) {
 }
 
 if (isMain) {
-  // Without this the transport starts and waits on stdin forever, so `--version`
-  // looks exactly like a wedged install — and doctor cannot answer "is this even
-  // the right binary?" until a host is already wired up. No other flag is parsed:
-  // treating an unknown one as --help would break `npx -y` with stray args.
+  // Without this `--version` waits on stdin like a wedged install, and the binary cannot be checked
+  // before a host is wired up. No other flag is parsed: an unknown one as --help would break `npx -y`.
   const argv = process.argv.slice(2);
   if (argv.includes("--version") || argv.includes("-v")) {
     console.log(VERSION);
@@ -443,8 +432,8 @@ if (isMain) {
     const hostGone = installSignalCleanup(() => operationRegistry.cancel({ cause: "shutdown" }));
     const catalog = await readStartupCatalog();
     const transport = new StdioServerTransport();
-    // One factory serves both protocol eras, and only a 2026-07-28 instance answers with tasks. The
-    // registry and catalog are shared, so a cancel reaches every run and the catalog is read once.
+    // One factory serves both protocol eras. The registry and catalog are shared, so a cancel reaches
+    // every run and the catalog is read once.
     serveStdio(({ era }) => buildServer({ era, operationRegistry, catalog }), { transport });
     // The transport also closes on a broken stdout, and then pauses stdin, so no 'end' arrives.
     const closeServers = transport.onclose;
