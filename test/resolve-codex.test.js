@@ -135,12 +135,16 @@ test("a failed resolution keeps the resolver's notes", () => {
   }
 });
 
-test("a version-probe failure still carries the resolver's notes", () => {
+test("a version-probe failure still carries the resolver's notes", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "cdm-probe-"));
+  const bin = path.join(home, ".codex", "packages", "standalone", "releases", "0.144.4-x86_64-pc-windows-msvc", "bin", "codex.exe");
+  await mkdir(path.dirname(bin), { recursive: true });
+  await writeFile(bin, "", "utf8");
   try {
     resolveCodex({
-      env: { CODEX_DELEGATE_COMMAND: process.execPath },
+      env: { PATH: "", Path: "" },
       platform: "win32",
-      homeDir: "D:\\nonexistent-home-no-codex",
+      homeDir: home,
       lookupOnPath: () => ({ command: null, unusable: true }),
       runVersion: () => {
         throw new Error("probe exploded");
@@ -311,6 +315,35 @@ test("a CODEX_DELEGATE_COMMAND naming an npm shim runs the shim's script, in a r
     assert.equal(resolved.version, "9.9.9");
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// On Windows the pinned binary is an npm shim, since node cannot spawn a bare script; elsewhere a shell script.
+test("a CODEX_DELEGATE_COMMAND that fails --version is an error, not a fallback to the working codex on PATH", async () => {
+  const script = 'console.error("unknown flag"); process.exit(1)';
+  const shim = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js", script);
+  let pinned = shim.cmd;
+  if (process.platform !== "win32") {
+    pinned = path.join(shim.dir, "codex");
+    await writeFile(pinned, "#!/bin/sh\necho 'unknown flag' >&2\nexit 1\n", { encoding: "utf8", mode: 0o755 });
+  }
+  try {
+    assert.throws(
+      () =>
+        resolveCodex({
+          env: { CODEX_DELEGATE_COMMAND: pinned },
+          homeDir: path.join(shim.dir, "no-home"),
+          lookupOnPath: () => process.execPath,
+        }),
+      (err) => {
+        assert.equal(err.code, "override_probe_failed");
+        assert.ok(err.message.includes(pinned), err.message);
+        assert.match(err.details.stderr, /unknown flag/);
+        return true;
+      }
+    );
+  } finally {
+    await rm(shim.dir, { recursive: true, force: true });
   }
 });
 

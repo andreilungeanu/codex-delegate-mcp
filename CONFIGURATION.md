@@ -16,7 +16,7 @@ Everything here is optional.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CODEX_DELEGATE_COMMAND` | auto | Absolute path to a Codex binary, skipping resolution. |
+| `CODEX_DELEGATE_COMMAND` | auto | Absolute path to a Codex binary, or on Windows an npm or pnpm `.cmd` shim. Used as given: a path that is missing or fails `--version` is an error. |
 | `CODEX_DELEGATE_STARTUP_MS` | `60000` | Spawn to first JSONL event. |
 | `CODEX_DELEGATE_HARD_CAP_MS` | `21600000` | Whole run; a per-call `timeoutMs` overrides it. |
 
@@ -60,8 +60,8 @@ If a task legitimately runs longer, raise `timeoutMs` on the call.
 
 ## Codex resolution
 
-Resolution order is the `CODEX_DELEGATE_COMMAND` override, then the newest standalone install
-under `~/.codex/packages/standalone/releases/`, then `codex` on `PATH`.
+A set `CODEX_DELEGATE_COMMAND` is the only candidate. Otherwise resolution tries the newest
+standalone install under `~/.codex/packages/standalone/releases/`, then `codex` on `PATH`.
 
 On Windows the standalone binary wins whenever both are present, because a `PATH` entry can be
 a `.cmd` shim, which cannot be spawned without a shell. With only an npm or pnpm shim on `PATH`,

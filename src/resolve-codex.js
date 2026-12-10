@@ -106,6 +106,14 @@ export function resolveCodex({
         warnings,
       };
     } catch (err) {
+      // A pinned binary is used as given: another install in its place runs a CLI nobody chose.
+      // The notes describe those other installs, so they stay off this error.
+      if (candidate.source === "override") {
+        throw new CodexResolveError(
+          `CODEX_DELEGATE_COMMAND failed its version probe: ${override} (${err?.message || err})`,
+          { code: "override_probe_failed", details: { ...err?.details } }
+        );
+      }
       lastError = err;
     }
   }
