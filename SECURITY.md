@@ -18,13 +18,13 @@ skips the repository's `.codex/config.toml` because the project is untrusted.
 Treat every `delegate` call like handing an engineer a shell on your machine.
 Your MCP host (Claude Code, etc.) is the orchestrator: it should scope the brief, then review
 `filesReportedByEditTools` and the git diff. That field lists only what Codex's edit tool
-reported touching — files written by a shell command it ran are not in it, and neither is
-anything written outside the workspace, so the diff is not a complete record either.
+reported touching — files written by a shell command it ran are not in it, and the git diff
+misses anything outside the repository, so neither is a complete record.
 
 ## Running several at once
 
 Delegations run concurrently. Give them **disjoint workspaces** — necessary, though not
-sufficient, since `workspace` is the worker's working directory and not a wall it cannot cross.
+sufficient, since `workspace` is the worker's working directory and a run can reach outside it.
 Two agents writing one tree overwrite each other, and the git diff cannot say which did what, so
 the time to separate them is when you write the briefs.
 
@@ -42,18 +42,19 @@ travels in the command line. Keep secrets out of a review brief.
 ## Recommendations
 
 - Point `workspace` at the smallest directory that holds the task's files — never `$HOME`, a
-  filesystem root, or a directory created for the call. With no such directory, the project root
-  is the floor; inventing a narrower one does not scope the run, it just moves it somewhere Codex
-  cannot do the work.
+  filesystem root, or a directory created for the call. With no such directory, use the project
+  root. A narrower directory does not limit what the run can reach, and Codex cannot do the work
+  from a directory that lacks the task's files.
 - Review `filesReportedByEditTools` and the git diff before committing.
-- Do not rely on `mode: "plan"` or `mode: "ask"` to prevent writes. They do not. No mode does.
-- Give concurrent delegations disjoint workspaces.
+- Do not rely on `mode: "plan"` or `mode: "ask"` to prevent writes. Every mode can write: `ask`
+  sends the brief unchanged, and `plan` adds an output schema for the reply.
 - Codex runs **connected**, and `webSearch: false` does not change that — it turns off web search
-  only. There is no way to cut the worker's shell off from the network. An agent that can both
+  only. The worker's shell keeps network access in every configuration. An agent that can both
   read your repo and reach the network is what turns a prompt injection into an exfiltration, so
   do not point a delegation at content you did not write.
 - Run verification (tests, lint) after delegation — the delegate skill asks the host to do this.
 
 ## Reporting vulnerabilities
 
-Email the maintainer listed in `package.json`. Do not file a public issue with exploit details.
+Open a [GitHub Security Advisory](https://github.com/andreilungeanu/codex-delegate-mcp/security/advisories/new)
+or email the maintainer listed in `package.json`. Do not file a public issue with exploit details.

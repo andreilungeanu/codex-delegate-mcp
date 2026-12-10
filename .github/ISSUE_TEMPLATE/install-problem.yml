@@ -17,7 +17,7 @@ body:
     id: host
     attributes:
       label: Host and version
-      placeholder: "Claude Code 2.1.4 / Codex CLI 0.147.0 / Copilot CLI / VS Code 1.99"
+      placeholder: "Claude Code 2.1.4 / Codex CLI 0.175.0 / Copilot CLI / VS Code 1.99"
     validations:
       required: true
   - type: input
@@ -40,7 +40,7 @@ body:
     attributes:
       label: Codex CLI version
       description: "Output of `codex --version`, and whether `codex login` succeeded."
-      placeholder: "0.147.0 , logged in"
+      placeholder: "0.175.0 , logged in"
     validations:
       required: true
   - type: textarea

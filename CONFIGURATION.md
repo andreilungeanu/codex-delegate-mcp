@@ -27,11 +27,8 @@ when `delegate` is called, the call is refused — a delegated agent must not sp
 
 ## Running several at once
 
-Delegations run concurrently, as many as you start.
-
-Give them **disjoint workspaces** — necessary, though not sufficient: `workspace` is the worker's
-working directory, and a run can reach outside it (see [SECURITY.md](SECURITY.md)). Two agents writing one
-tree overwrite each other, and the git diff cannot say which did what.
+Delegations run concurrently, as many as you start. Give them disjoint workspaces; see
+[SECURITY.md](SECURITY.md#running-several-at-once).
 
 Every run announces a `delegationId` in its progress stream before it spawns, and returns it
 with the result. That is the handle `cancel` takes, and it is the only one that exists while a
@@ -45,15 +42,16 @@ neither, it cancels everything active.
 Codex runs connected. `webSearch: true` is the default, which sets `web_search="live"` in every
 mode.
 
-`webSearch: false` turns that off and nothing else. It does **not** seal a run, and nothing does —
-the worker's shell reaches the network either way.
+`webSearch: false` sets `web_search="disabled"` and nothing else; the worker's shell keeps
+network access.
 
 ## Timeouts
 
 Codex emits nothing while a shell command runs or the model reasons, so **a quiet run is not a
 stuck run** and mid-turn silence is never timed out. Only two guards bound a run:
 
-- a **60s spawn-to-first-output deadline** — silence here does mean a wedged launcher;
+- a **60s deadline from spawn to Codex's first JSONL event** — stderr and non-JSON stdout do not
+  clear it, and missing it means a wedged launcher;
 - a **6h hard cap** on the whole run.
 
 If a task legitimately runs longer, raise `timeoutMs` on the call.

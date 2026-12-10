@@ -31,7 +31,7 @@ body:
     id: model
     attributes:
       label: Model and reasoning effort
-      placeholder: "gpt-5.6-terra, high"
+      placeholder: "gpt-6-luna, xhigh"
   - type: dropdown
     id: install-time
     attributes:

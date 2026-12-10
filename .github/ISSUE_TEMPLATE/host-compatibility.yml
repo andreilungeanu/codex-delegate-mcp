@@ -12,7 +12,7 @@ body:
     id: host
     attributes:
       label: Host and version
-      placeholder: "Windsurf 1.12 / JetBrains AI Assistant 2026.2 / Visual Studio 17.14"
+      placeholder: "Devin Desktop / JetBrains AI Assistant 2026.2 / Visual Studio 17.14"
     validations:
       required: true
   - type: input
@@ -25,7 +25,7 @@ body:
     id: product-version
     attributes:
       label: codex-delegate-mcp version
-      placeholder: "1.16.0"
+      placeholder: "3.3.0"
     validations:
       required: true
   - type: checkboxes

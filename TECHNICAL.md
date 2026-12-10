@@ -33,7 +33,7 @@ No tool declares an MCP `outputSchema`, and no tool returns `structuredContent`.
 
 Input fields are described in the tool schemas. Result fields, failure reasons, and resume, review and model rules live in [skills/delegate/reference.md](skills/delegate/reference.md). Environment knobs, timeouts, and Codex resolution live in [CONFIGURATION.md](CONFIGURATION.md).
 
-`doctor` reports diagnostics without a model turn. Sections with nothing to report (an inactive recursion guard, unset environment knobs) are left out. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's used percent and reset time; the plan goes to `auth.plan`) and help-surface checks, which report only through `warnings`. Its payload is the tool result itself.
+`doctor` reports diagnostics without a model turn. Sections with nothing to report (an inactive recursion guard, unset environment knobs) are left out. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's span, used percent and reset time, plus `limitReached`, `credits` and `resetCredits` when Codex reports them, or `{ ran: false, reason: "unreadable" }`; the plan goes to `auth.plan`) and help-surface checks, which report only through `warnings`. Its payload is the tool result itself.
 
 ## Local development
 

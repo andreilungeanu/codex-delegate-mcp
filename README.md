@@ -46,10 +46,10 @@ Your agent writes the brief, Codex edits the files, and your agent reads the dif
 
 - 📦 **One result you can review** — a compact JSON block: the final answer, `status`, the files Codex's edit tools reported changing, cumulative thread token counts, and the `threadId` to continue from. Fields that carry no signal are omitted.
 - ⏳ **Runs in the background, with MCP Tasks** — `delegate` serves the MCP Tasks extension (`io.modelcontextprotocol/tasks`), so a host that speaks it gets a task back once Codex starts its thread and the result when Codex finishes. In the main session of the interactive Claude Code CLI, you keep working and the result arrives as a task notification; calls from subagents wait for the result.
-- 🧑‍🤝‍🧑 **Run several, cancel cleanly** — the same question across models, or independent workers on independent directories. `cancel` waits for the exit and warns when it cannot confirm one.
+- 🧑‍🤝‍🧑 **Run several, cancel cleanly** — the same question across models, or independent workers on independent directories. `cancel` waits for the exit; when it cannot confirm one, the delegate result warns.
 - 🔋 **Runs on Codex's own account** — delegated work uses whatever the Codex CLI is signed in with, plan or API key, separate from your host's chat quota.
 - 🤝 **One-command install** — Claude Code, Google Antigravity, GitHub Copilot CLI, Cursor and VS Code take it as a plugin, with a skill that teaches your agent to write the brief and review the result. JetBrains, Devin Desktop (Windsurf), Visual Studio and the rest add the stdio server in settings.
-- 🩺 **`doctor`** — tells you exactly what's missing if setup isn't right.
+- 🩺 **`doctor`** — checks the Codex CLI, login and workspace, and lists what needs action.
 
 ![A delegate result: one compact JSON block with the final answer, status, thread and delegation ids, workspace, Codex CLI version, cumulative thread token usage, and the files the edit tools reported changing](assets/result-json.png)
 
@@ -82,7 +82,7 @@ Then just ask:
 
 > Delegate to Codex: migrate src/api from callbacks to async/await and update the tests, then walk me through what changed.
 
-That's the whole loop — Claude writes the brief, Codex grinds through the files, Claude walks you through the diff.
+That's the whole loop — Claude writes the brief, Codex edits the files, Claude walks you through the diff.
 
 ### Cursor
 
@@ -234,7 +234,8 @@ This is the v1 shape, which OpenCode v2 still reads (v2's native form is `mcp.se
     "codex-delegate": {
       "command": "npx",
       "args": ["-y", "codex-delegate-mcp"],
-      "timeoutSeconds": 21660
+      "timeoutSeconds": 21660,
+      "tools": { "delegate": { "background": "always" } }
     }
   }
 }
