@@ -42,7 +42,7 @@ neither, it cancels everything active.
 
 ## `doctor` tool
 
-`doctor` reports diagnostics without a model turn. Sections with nothing to report (an inactive recursion guard, unset environment knobs) are left out. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's span, used percent and reset time, plus `limitReached`, `credits` and `resetCredits` when Codex reports them, or `{ ran: false, reason: "unreadable" }`; the plan goes to `auth.plan`) and help-surface checks, which report only through `warnings`. Its payload is the tool result itself.
+`doctor` reports diagnostics without a model turn. `agent.latestVersion` is the newest release on the channel `codex update` installs from, with a warning when it is newer than the installed CLI; it is left out when the channel cannot be read. Sections with nothing to report (an inactive recursion guard, unset environment knobs) are left out. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's span, used percent and reset time, plus `limitReached`, `credits` and `resetCredits` when Codex reports them, or `{ ran: false, reason: "unreadable" }`; the plan goes to `auth.plan`) and help-surface checks, which report only through `warnings`. Its payload is the tool result itself.
 
 ## Web search
 
@@ -102,7 +102,7 @@ when `delegate` is called, the call is refused — a delegated agent must not sp
 | `src/tasks.js` | Keeps the MCP tasks a `delegate` call is answered with, answers `tasks/get`, `tasks/update` and `tasks/cancel`, and keeps a finished task for an hour. |
 | `src/ops.js` | Tracks active delegations, assigns delegation IDs, associates running delegations with Codex thread IDs, and implements cancellation. |
 | `src/resolve-codex.js` | Resolves and probes the Codex CLI on every delegation and diagnostic call. See [Codex resolution](#codex-resolution). |
-| `src/doctor.js` | Produces setup diagnostics for the plugin, MCP client, Codex CLI, login, workspace, recursion guard and set environment knobs, collecting what needs action in `warnings`; `deep` adds the model catalog, the account's usage, and CLI help-surface checks. |
+| `src/doctor.js` | Produces setup diagnostics for the plugin, MCP client, Codex CLI and its latest release, login, workspace, recursion guard and set environment knobs, collecting what needs action in `warnings`; `deep` adds the model catalog, the account's usage, and CLI help-surface checks. |
 | `src/account.js` | Reads the account's plan and usage windows from `codex app-server` (`account/rateLimits/read`) for `doctor deep`, and warns at 80% of a window or a reached limit. |
 | `src/model-catalog.js` | Reads the Codex model catalog (`codex debug models`) for the model field's description at startup, the model preflight, and the doctor drift checks. |
 | `src/git-preflight.js` | Checks that a review workspace is a Git repository and validates applicable review targets before Codex is spawned. |

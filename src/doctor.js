@@ -2,7 +2,7 @@ import process from "node:process";
 import { execFile } from "node:child_process";
 import { statSync } from "node:fs";
 import { promisify } from "node:util";
-import { resolveCodex } from "./resolve-codex.js";
+import { resolveCodex, parseVersion, compareSemver } from "./resolve-codex.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "./command.js";
 import { readModelCatalog, modelEfforts } from "./model-catalog.js";
 import { readRateLimits, describeUsage } from "./account.js";
@@ -16,6 +16,9 @@ const ENV_KNOBS = ["CODEX_DELEGATE_COMMAND", "CODEX_DELEGATE_STARTUP_MS", "CODEX
 
 const PROBE_TIMEOUT_MS = 8000;
 
+/** Where `codex update` resolves "latest"; its installer falls back to GitHub only when this fails. */
+const RELEASE_CHANNEL_URL = "https://releases.openai.com/codex/channels/latest";
+
 /** The resolver raises these before it runs a binary; any other resolve error came from one that exists. */
 const NOT_FOUND_CODES = new Set(["not_found", "override_missing", "override_not_absolute"]);
 
@@ -28,6 +31,7 @@ const NOT_FOUND_CODES = new Set(["not_found", "override_missing", "override_not_
  *   getClientInfo?: any,
  *   execFileImpl?: any,
  *   readUsage?: typeof readRateLimits,
+ *   readLatest?: typeof readLatestCodexVersion,
  *   readVersion?: () => string,
  * }} [options]
  */
@@ -39,6 +43,7 @@ export async function runDoctor({
   getClientInfo,
   execFileImpl = execFileAsync,
   readUsage = readRateLimits,
+  readLatest = readLatestCodexVersion,
   readVersion = readPackageVersion,
 } = {}) {
   /** @type {string[]} */
@@ -71,8 +76,19 @@ export async function runDoctor({
     );
   }
 
+  // Never rejects, so it can wait unawaited while the login probe runs.
+  const latestRead = agent.found ? readLatest() : null;
   const auth = await probeLogin(agent, execFileImpl);
   if (auth.status === "logged-out") warnings.push("Codex is not logged in. Run `codex login`.");
+  const latest = await latestRead;
+  if (latest) {
+    agent.latestVersion = latest;
+    const installed = parseVersion(agent.version);
+    if (installed && compareSemver(parseVersion(latest), installed) > 0) {
+      // Delegations resolve the CLI per call; only the field lists are read once, at startup.
+      warnings.push(`Codex ${latest} is available. Run \`codex update\`, then reconnect this server to refresh its model list.`);
+    }
+  }
 
   /** @type {Record<string, any>} */
   const out = {
@@ -107,6 +123,26 @@ export async function runDoctor({
   }
 
   return out;
+}
+
+/**
+ * The newest Codex release, as x.y.z, or null when the channel cannot be read.
+ *
+ * @param {{ url?: string, timeoutMs?: number }} [options]
+ * @returns {Promise<string | null>}
+ */
+export async function readLatestCodexVersion({ url = RELEASE_CHANNEL_URL, timeoutMs = PROBE_TIMEOUT_MS } = {}) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return null;
+    const body = /** @type {any} */ (await res.json());
+    const tag = body?.tag_name;
+    // Tags read `rust-v0.177.3`.
+    const match = typeof tag === "string" ? /^(?:rust-)?v?(\d+\.\d+\.\d+)$/.exec(tag) : null;
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
 }
 
 function describeClient(getClientInfo) {

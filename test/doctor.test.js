@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
-import { runDoctor } from "../src/doctor.js";
+import { runDoctor, readLatestCodexVersion } from "../src/doctor.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
 import { VERSION } from "../src/version.js";
 
@@ -26,6 +27,7 @@ function options(overrides = {}) {
     resolve: () => resolved,
     execFileImpl: async () => ({ stdout: "Logged in using ChatGPT", stderr: "" }),
     readUsage: async () => null,
+    readLatest: async () => null,
     ...overrides,
   };
 }
@@ -234,6 +236,7 @@ test("doctor runs login, help and catalog probes through a resolved launcher scr
       env: {},
       deep: true,
       readUsage: async () => null,
+      readLatest: async () => null,
       resolve: () => ({ command: process.execPath, commandArgs: [script], source: "path", version: "0.171.0", warnings: [] }),
     });
     assert.deepEqual(out.agent.commandArgs, [script]);
@@ -246,15 +249,19 @@ test("doctor runs login, help and catalog probes through a resolved launcher scr
 });
 
 test("doctor deep probes nothing when the CLI did not resolve", async () => {
+  let latestReads = 0;
   const out = await runDoctor(
     options({
       deep: true,
       resolve: () => {
         throw new Error("nope");
       },
+      readLatest: async () => (latestReads++, "0.177.3"),
     })
   );
 
+  assert.equal(latestReads, 0);
+  assert.equal("latestVersion" in out.agent, false);
   assert.equal("models" in out, false);
   assert.equal("usage" in out, false);
 });
@@ -483,4 +490,57 @@ test("a retired default is reported once, by the message that says what it costs
   // Not twice: the default is the one case where the generic message would say less.
   assert.equal(out.warnings.length, 1);
   assert.ok(out.warnings[0].includes(`The default model ${DEFAULT_MODEL} is not in the catalog`));
+});
+
+/** A local release channel answering every request with `handler`; resolves to its URL. */
+async function releaseChannel(t, handler) {
+  const server = createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return `http://127.0.0.1:${server.address().port}/codex/channels/latest`;
+}
+
+function answer(status, body) {
+  return (_req, res) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(body);
+  };
+}
+
+test("doctor names the latest Codex release and warns only when it is newer than the installed one", async (t) => {
+  const url = await releaseChannel(t, answer(200, JSON.stringify({ assets: [], tag_name: "rust-v0.177.3" })));
+  const run = (version) =>
+    runDoctor(options({ resolve: () => ({ ...resolved, version }), readLatest: () => readLatestCodexVersion({ url }) }));
+
+  const behind = await run("0.175.0");
+  assert.equal(behind.agent.latestVersion, "0.177.3");
+  assert.deepEqual(behind.warnings, [
+    "Codex 0.177.3 is available. Run `codex update`, then reconnect this server to refresh its model list.",
+  ]);
+  for (const version of ["0.177.3", "0.178.0"]) {
+    const out = await run(version);
+    assert.equal(out.agent.latestVersion, "0.177.3");
+    assert.deepEqual(out.warnings, [], version);
+  }
+});
+
+test("a release channel that fails, stalls or answers no version reads as unknown", async (t) => {
+  const bodies = [
+    answer(500, JSON.stringify({ tag_name: "rust-v9.9.9" })),
+    answer(200, "<html>"),
+    answer(200, JSON.stringify({ tag_name: "nightly" })),
+    // never answers
+    () => {},
+  ];
+  for (const handler of bodies) {
+    const url = await releaseChannel(t, handler);
+    assert.equal(await readLatestCodexVersion({ url, timeoutMs: 300 }), null);
+  }
+
+  const out = await runDoctor(options());
+  assert.equal("latestVersion" in out.agent, false);
+  assert.deepEqual(out.warnings, []);
 });
