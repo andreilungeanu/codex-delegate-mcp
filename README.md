@@ -111,6 +111,8 @@ agy plugin install https://github.com/andreilungeanu/codex-delegate-mcp
 
 Restart the Antigravity app to load it. If you added `codex-delegate` to `mcp_config.json` by hand, remove that entry.
 
+The server runs the latest npm release at each start. The skill stays at the installed copy; to update it, run `agy plugin uninstall delegate-to-codex` and install again.
+
 Without the CLI, use the manual config under [More clients](#more-clients).
 
 ### GitHub Copilot CLI

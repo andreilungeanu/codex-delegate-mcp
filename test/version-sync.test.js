@@ -44,7 +44,6 @@ test("package and plugin manifest versions stay in sync", () => {
     JSON.stringify(manifests[1].mcpServers).includes(pin),
     `Cursor inline MCP config must pin ${pin}`
   );
-  assert.ok(JSON.stringify(read("../mcp_config.json")).includes(pin), `mcp_config.json must pin ${pin}`);
 });
 
 test("registry ownership metadata matches the published package", () => {

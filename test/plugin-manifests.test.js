@@ -14,10 +14,10 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (rel) => JSON.parse(readFileSync(resolve(ROOT, rel), "utf8"));
 const pkg = read("package.json");
 const pin = `codex-delegate-mcp@${pkg.version}`;
-// Copilot and Antigravity install this whole repository as the plugin and spawn its server
-// there. `npx -y <pin>` in that folder matches the pin to this package.json, finds no
-// node_modules/.bin, and the server never starts. An npm alias spec has no package name, so npx
-// skips the local match and fetches the exact pinned version.
+// Copilot installs this whole repository as the plugin and spawns its server there. `npx -y <pin>`
+// in that folder matches the pin to this package.json, finds no node_modules/.bin, and the server
+// never starts. An npm alias spec has no package name, so npx skips the local match and fetches
+// the exact pinned version.
 const npxPin = `npm:${pin}`;
 const pluginName = "codex-delegate";
 const serverName = "codex-delegate";
@@ -118,7 +118,9 @@ test("Antigravity plugin manifest and MCP config reference real files and outlas
   const server = config.mcpServers[serverName];
   assert.ok(server, `mcp_config.json must define the ${serverName} server`);
   assert.equal(server.command, "npx");
-  assert.deepEqual(server.args, ["-y", npxPin]);
+  // Antigravity never updates a plugin installed from Git, so its server follows npm's latest tag.
+  // npx resolves a tag against the registry, so this repository's package.json never satisfies it.
+  assert.deepEqual(server.args, ["-y", "codex-delegate-mcp@latest"]);
   // Antigravity ends a tool call after 180 s unless the server entry sets timeoutSeconds, and
   // progress notifications do not extend it. The hard-cap timer starts after Antigravity's
   // clock, so the margin lets the structured hard-cap error arrive first.
