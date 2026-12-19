@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-20
+
+### Added
+
+- `doctor` reports `agent.latestVersion`, the newest release on the channel `codex update`
+  installs from, with a warning when it is newer than the installed CLI.
+
+### Changed
+
+- The Antigravity plugin runs `codex-delegate-mcp@latest`, so its server takes each release at
+  startup. Antigravity does not update Git installs: reinstall once to pick this up.
+- The `reasoningEffort` description names a level only some models list beside those models,
+  instead of as the top the rest fall short of. Codex CLI 0.177.3 lists `persistent` on
+  gpt-6.3-astra alone.
+
 ## [3.4.0] - 2026-12-10
 
 ### Added
