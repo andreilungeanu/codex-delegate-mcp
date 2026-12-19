@@ -635,8 +635,8 @@ test("a real server describes the models its CLI lists, read before the first to
     );
     assert.equal(
       delegate.inputSchema.properties.reasoningEffort.description,
-      "Codex reasoning level: low, xhigh, max, persistent. Tops out at max on " +
-        `${DEFAULT_MODEL}. A level the model does not advertise is forwarded, with a warning.`
+      "Codex reasoning level: low, xhigh, max. Also persistent on gpt-9-shipped-after-this-release. " +
+        "A level the model does not advertise is forwarded, with a warning."
     );
     assert.equal(delegate.inputSchema.properties.reasoningEffort.default, DEFAULT_REASONING_EFFORT);
     assert.equal(delegate.inputSchema.properties.model.default, DEFAULT_MODEL);
@@ -677,23 +677,27 @@ test("the level field names no shortfall when every listed model reaches the top
   );
 });
 
-test("the level field groups models by the level they stop at, as Codex 0.160 lists them", () => {
+test("the level field names a level few models list beside them, not as the top the rest fall short of, as Codex 0.177.3 lists persistent", () => {
   const upTo = (top) => {
-    const all = ["low", "medium", "high", "xhigh", "max", "ultra"];
+    const all = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
     return all.slice(0, all.indexOf(top) + 1).map((effort) => ({ effort }));
   };
   const catalog = [
-    ["gpt-6-astra", "ultra"],
+    ["gpt-6.3-astra", "persistent"],
+    ["gpt-6.2-sol", "ultra"],
+    ["gpt-6.2-astra", "ultra"],
+    ["gpt-6.1-terra", "ultra"],
     ["gpt-6.1-sol", "ultra"],
+    ["gpt-6-astra", "ultra"],
+    ["gpt-6-sol", "ultra"],
     ["gpt-6-luna", "max"],
     ["gpt-5.6-luna", "max"],
-    ["gpt-5.5", "xhigh"],
   ].map(([slug, top]) => ({ slug, visibility: "list", supported_reasoning_levels: upTo(top) }));
   const delegate = buildServer({ catalog })._registeredTools.delegate;
   assert.equal(
     delegate.inputSchema.shape.reasoningEffort.description,
-    "Codex reasoning level: low, medium, high, xhigh, max, ultra. Tops out at max on gpt-6-luna, gpt-5.6-luna; " +
-      "xhigh on gpt-5.5. A level the model does not advertise is forwarded, with a warning."
+    "Codex reasoning level: low, medium, high, xhigh, max, ultra. Also persistent on gpt-6.3-astra. " +
+      "Tops out at max on gpt-6-luna, gpt-5.6-luna. A level the model does not advertise is forwarded, with a warning."
   );
 });
 
@@ -709,12 +713,9 @@ test("the level description lists each level once in either catalog order, exclu
   ];
   for (const models of [catalog, [...catalog].reverse()]) {
     const delegate = buildServer({ catalog: models })._registeredTools.delegate;
-    const shortfall = models === catalog
-      ? `xhigh on gpt-5.5; max on ${DEFAULT_MODEL}`
-      : `max on ${DEFAULT_MODEL}; xhigh on gpt-5.5`;
     assert.equal(
       delegate.inputSchema.shape.reasoningEffort.description,
-      `Codex reasoning level: low, medium, high, xhigh, max, ultra. Tops out at ${shortfall}. ` +
+      "Codex reasoning level: low, medium, high, xhigh, max. Also ultra on gpt-6-sol. Tops out at xhigh on gpt-5.5. " +
         "A level the model does not advertise is forwarded, with a warning."
     );
   }

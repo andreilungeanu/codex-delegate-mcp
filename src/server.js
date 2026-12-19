@@ -203,25 +203,44 @@ function describeModelField(catalog) {
 }
 
 /**
- * The catalog lists each model's levels lowest first, so the last is its top.
+ * Levels more than half the listed models advertise are named once, the rest beside their models: Codex
+ * 0.177.3 lists `persistent` last on gpt-6.3-astra alone, a mode rather than a level above `ultra`.
+ * The catalog lists levels lowest first, so a model's last shared level is its top.
  *
  * @param {any[] | null} catalog
  */
 function describeEffortField(catalog) {
-  const levels = listedEfforts(catalog);
-  if (levels.length === 0) return "Codex reasoning level. doctor deep:true lists each model's levels.";
-  const top = levels[levels.length - 1];
   /** @type {Map<string, string[]>} */
-  const lower = new Map();
+  const byModel = new Map();
   for (const slug of listedSlugs(catalog)) {
     const own = modelEfforts(catalog, slug);
-    const ownTop = own?.[own.length - 1];
+    if (own) byModel.set(slug, own);
+  }
+  const holders = (level) => [...byModel].filter(([, own]) => own.includes(level)).map(([slug]) => slug);
+  const listed = listedEfforts(catalog);
+  const shared = listed.filter((level) => holders(level).length * 2 > byModel.size);
+  if (shared.length === 0) return "Codex reasoning level. doctor deep:true lists each model's levels.";
+
+  /** @type {Map<string, string[]>} */
+  const extra = new Map();
+  for (const level of listed) {
+    if (shared.includes(level)) continue;
+    const slugs = holders(level).join(", ");
+    extra.set(slugs, [...(extra.get(slugs) || []), level]);
+  }
+  const top = shared[shared.length - 1];
+  /** @type {Map<string, string[]>} */
+  const lower = new Map();
+  for (const [slug, own] of byModel) {
+    const ownTop = own.filter((level) => shared.includes(level)).at(-1);
     if (!ownTop || ownTop === top) continue;
     lower.set(ownTop, [...(lower.get(ownTop) || []), slug]);
   }
+  const also = [...extra].map(([slugs, levels]) => `${levels.join(", ")} on ${slugs}`).join("; ");
   const short = [...lower].map(([level, slugs]) => `${level} on ${slugs.join(", ")}`).join("; ");
   return [
-    `Codex reasoning level: ${levels.join(", ")}.`,
+    `Codex reasoning level: ${shared.join(", ")}.`,
+    also ? `Also ${also}.` : "",
     short ? `Tops out at ${short}.` : "",
     "A level the model does not advertise is forwarded, with a warning.",
   ]
