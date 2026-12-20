@@ -170,8 +170,9 @@ export function isFullAccess(env) {
  */
 function permissionFlags(mode, fullAccess) {
   if (fullAccess) return ["--dangerously-bypass-approvals-and-sandbox"];
-  // Workspace writes run; the auto-reviewer passes or refuses what leaves the workspace or reaches the network.
-  if (mode === "agent") return ["--approve-for-me"];
+  // What --approve-for-me sets, with the sandbox as --sandbox: a `default_permissions` profile in config.toml
+  // outranks a -c sandbox_mode and would switch the sandbox off.
+  if (mode === "agent") return ["--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"'];
   // `never`, not the reviewer: a reviewer can approve an escalated write.
   return ["--sandbox", "read-only", "-c", 'approval_policy="never"'];
 }

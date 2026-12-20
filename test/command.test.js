@@ -12,7 +12,7 @@ import {
   DEFAULT_REASONING_EFFORT,
 } from "../src/command.js";
 
-const APPROVE_FOR_ME = ["--approve-for-me"];
+const WORKSPACE_REVIEWED = ["--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"'];
 const READ_ONLY = ["--sandbox", "read-only", "-c", 'approval_policy="never"'];
 
 function assertPermissions(built, flags) {
@@ -268,7 +268,7 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { resultFile: "/tmp/out.txt" }
   );
   assert.equal(agent.kind, "initial");
-  assertPermissions(agent, APPROVE_FOR_ME);
+  assertPermissions(agent, WORKSPACE_REVIEWED);
   assert.ok(!agent.args.includes("--output-schema"));
   assert.ok(!agent.args.includes("review"));
   assert.ok(!agent.args.includes("resume"));
@@ -329,7 +329,7 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { resultFile: "/tmp/out.txt" }
   );
   assert.equal(resume.kind, "resume");
-  assertPermissions(resume, APPROVE_FOR_ME);
+  assertPermissions(resume, WORKSPACE_REVIEWED);
   assert.ok(resume.args.includes("resume"));
   assert.ok(resume.args.includes("tid-resume"));
 
@@ -368,7 +368,7 @@ test("build initial agent args", () => {
   assert.ok(args.includes("exec"));
   assert.ok(args.includes("--json"));
   assert.ok(args.includes("--output-last-message"));
-  assert.ok(args.includes("--approve-for-me"));
+  assert.ok(args.includes("workspace-write"));
   assert.ok(args.includes("--skip-git-repo-check"));
   // The brief goes down stdin, so argv carries only the marker that says so.
   assert.equal(args.at(-1), "-");

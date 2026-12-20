@@ -429,11 +429,11 @@ test("CODEX_DELEGATE_FULL_ACCESS=1 or true runs with the sandbox and reviewer of
       { spec: "x", workspace: process.cwd() },
       { ...options, env: value === undefined ? {} : { CODEX_DELEGATE_FULL_ACCESS: value }, runProcess: (opts) => ((sent = opts.args), runProcess(opts)) }
     );
-    return sent[1];
+    return sent.slice(1, 3).join(" ");
   };
-  assert.equal(await flagsFor("1"), "--dangerously-bypass-approvals-and-sandbox");
-  assert.equal(await flagsFor(" TRUE "), "--dangerously-bypass-approvals-and-sandbox");
-  for (const value of [undefined, "", "0", "false", "yes"]) assert.equal(await flagsFor(value), "--approve-for-me", String(value));
+  assert.match(await flagsFor("1"), /^--dangerously-bypass-approvals-and-sandbox /);
+  assert.match(await flagsFor(" TRUE "), /^--dangerously-bypass-approvals-and-sandbox /);
+  for (const value of [undefined, "", "0", "false", "yes"]) assert.equal(await flagsFor(value), "--sandbox workspace-write", String(value));
 });
 
 test("executeDelegate reports resumed:false, and nothing more, when a resume starts a new thread", async () => {

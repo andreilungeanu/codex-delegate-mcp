@@ -220,7 +220,7 @@ async function probeLogin(agent, execFileImpl) {
 /** The help of each exec surface delegation runs, checked for the flags it passes. Warns only. */
 async function checkHelpSurfaces(agent, execFileImpl, warnings, fullAccess) {
   // `codex exec` takes the permission flags ahead of `review` and `resume`, so only its help lists them.
-  const permissions = fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--approve-for-me", "--sandbox"];
+  const permissions = fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox"];
   for (const surface of ["exec", "exec review", "exec resume"]) {
     let help = "";
     try {

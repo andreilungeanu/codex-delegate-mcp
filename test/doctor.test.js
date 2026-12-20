@@ -11,7 +11,7 @@ import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
 import { VERSION } from "../src/version.js";
 
 // Codex's help surfaces, reduced to the flags doctor reads.
-const HELP = "--json --output-last-message --approve-for-me --sandbox";
+const HELP = "--json --output-last-message --sandbox";
 
 const resolved = {
   command: "/bin/codex",
@@ -227,8 +227,8 @@ test("a help surface that fails or drops a flag delegation passes is a warning",
 
 test("exec's help is checked for the permission flags the configured access passes", async () => {
   const run = (env) =>
-    runDoctor(options({ deep: true, env, execFileImpl: async () => ({ stdout: "--json --output-last-message --sandbox", stderr: "" }) }));
-  assert.deepEqual((await run({})).warnings, ["`codex exec --help` does not list --approve-for-me, which delegation passes."]);
+    runDoctor(options({ deep: true, env, execFileImpl: async () => ({ stdout: "--json --output-last-message", stderr: "" }) }));
+  assert.deepEqual((await run({})).warnings, ["`codex exec --help` does not list --sandbox, which delegation passes."]);
   assert.deepEqual((await run({ CODEX_DELEGATE_FULL_ACCESS: "1" })).warnings, [
     "`codex exec --help` does not list --dangerously-bypass-approvals-and-sandbox, which delegation passes.",
   ]);
@@ -236,7 +236,7 @@ test("exec's help is checked for the permission flags the configured access pass
 
 test("a help surface that lists a longer flag does not pass for the one delegation passes", async () => {
   const out = await runDoctor(
-    options({ deep: true, execFileImpl: async () => ({ stdout: "--json-schema --output-last-message --approve-for-me --sandbox-mode", stderr: "" }) })
+    options({ deep: true, execFileImpl: async () => ({ stdout: "--json-schema --output-last-message --sandbox-mode", stderr: "" }) })
   );
   assert.ok(out.warnings.includes("`codex exec --help` does not list --sandbox, which delegation passes."), JSON.stringify(out.warnings));
   assert.ok(out.warnings.includes("`codex exec --help` does not list --json, which delegation passes."), JSON.stringify(out.warnings));
@@ -254,7 +254,7 @@ test("doctor runs login, help and catalog probes through a resolved launcher scr
       [
         "const call = process.argv.slice(2).join(' ');",
         "if (call === 'login status') console.log('Logged in using ChatGPT');",
-        "else if (call.endsWith('--help')) console.log(call === 'exec --help' ? '--json --output-last-message --approve-for-me --sandbox -C, --cd <DIR>' : '--json --output-last-message');",
+        "else if (call.endsWith('--help')) console.log(call === 'exec --help' ? '--json --output-last-message --sandbox -C, --cd <DIR>' : '--json --output-last-message');",
         `else if (call === 'debug models') console.log(JSON.stringify({ models: [{ slug: ${JSON.stringify(DEFAULT_MODEL)}, visibility: 'list', supported_reasoning_levels: [{ effort: ${JSON.stringify(DEFAULT_REASONING_EFFORT)} }] }] }));`,
         "else process.exit(9);",
       ].join("\n"),

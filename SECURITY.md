@@ -8,9 +8,11 @@ may do depends on its mode:
 - `ask`, `plan` and `review` run in Codex's **read-only sandbox** (`--sandbox read-only` with
   `approval_policy="never"`): the shell reads files, cannot write them or reach the network, and
   a request to step outside the sandbox is refused.
-- `agent` runs with **`--approve-for-me`**: it writes inside `workspace` without review, and Codex's
-  auto-reviewer approves or refuses each write outside it, each network call, and each command
-  Codex's rules hold for review. The reviewer is a model and can approve an action it should refuse.
+- `agent` runs in Codex's **workspace-write sandbox with its auto-reviewer** (`--sandbox
+  workspace-write`, `approval_policy="on-request"`, `approvals_reviewer="auto_review"`, the settings
+  `--approve-for-me` makes): it writes inside `workspace` without review, and the auto-reviewer
+  approves or refuses each write outside it, each network call, and each command Codex's rules hold
+  for review. The reviewer is a model and can approve an action it should refuse.
 
 `CODEX_DELEGATE_FULL_ACCESS=1` runs every mode with `--dangerously-bypass-approvals-and-sandbox`
 instead: **every command is auto-approved**, and a delegated task can create, modify, or delete
@@ -21,8 +23,10 @@ The sandbox covers the commands and edits Codex makes. MCP servers from `~/.code
 outside it, and `webSearch` controls Codex's web search tool only.
 
 Every run loads `~/.codex/config.toml`, so its plugins, MCP servers, model provider and project
-trust apply; the mode's sandbox and approval flags and the delegate's `model`, `reasoningEffort`,
-`webSearch` and `fast: true` override it.
+trust apply; the mode's sandbox and approval flags, and the `model`, `reasoningEffort`, `webSearch`
+and `fast: true` a call sends, override it. A `default_permissions` profile there does not loosen a
+mode's sandbox. `network_access = true` under `[sandbox_workspace_write]` does apply: `agent`'s
+shell then reaches the network without review.
 Every run passes `--disable hooks`, and not `--trust` or `--ignore-rules`. On Codex CLI 0.175.0
 and later a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex loads the
 repository's `.codex/config.toml` only when that config trusts the project.
