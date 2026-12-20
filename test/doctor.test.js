@@ -155,6 +155,18 @@ test("an API-key login is named as one", async () => {
   assert.deepEqual(out.auth, { status: "ok", method: "api-key" });
 });
 
+test("a workload identity login is named as one, without its account ids", async () => {
+  // Codex CLI 0.175.0 output, from its login status snapshots.
+  const outputs = [
+    "Logged in using workload identity\nChatGPT principal ID: user-one\nWorkspace ID: workspace-one\nAccount email: service@example.com",
+    "Logged in using workload identity\nAPI service account ID: service-account-one\nAPI project ID: project-one",
+  ];
+  for (const stdout of outputs) {
+    const out = await runDoctor(options({ execFileImpl: async () => ({ stdout, stderr: "" }) }));
+    assert.deepEqual(out.auth, { status: "ok", method: "workload-identity" });
+  }
+});
+
 test("doctor leaves out a resolved CLI's notes, and reports the recursion guard and env knobs only when set", async () => {
   const out = await runDoctor(
     options({

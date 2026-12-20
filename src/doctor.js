@@ -198,7 +198,14 @@ async function probeLogin(agent, execFileImpl) {
   try {
     const { stdout, stderr } = await runCodex(agent, ["login", "status"], execFileImpl);
     const text = `${stdout || ""}${stderr || ""}`.trim();
-    const method = /chatgpt/i.test(text) ? "chatgpt" : /api key/i.test(text) ? "api-key" : null;
+    // Workload identity first: its status names a ChatGPT or API account on the lines below.
+    const method = /workload identity/i.test(text)
+      ? "workload-identity"
+      : /chatgpt/i.test(text)
+        ? "chatgpt"
+        : /api key/i.test(text)
+          ? "api-key"
+          : null;
     return method ? { status: "ok", method } : { status: "ok", detail: text.slice(0, 400) || null };
   } catch (err) {
     const text = `${err.stdout || ""}${err.stderr || ""}`.trim();
