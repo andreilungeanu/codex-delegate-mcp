@@ -27,8 +27,9 @@ export async function findCodexWorktree({ workspace, threadId, execFileImpl }) {
     try {
       const record = JSON.parse(await readFile(path.join(metadata, name, "codex-thread.json"), "utf8"));
       if (record?.ownerThreadId !== threadId) continue;
-      // `gitdir` holds the path of the checkout's `.git` file.
-      const root = path.dirname(path.resolve((await readFile(path.join(metadata, name, "gitdir"), "utf8")).trim()));
+      // `gitdir` holds the path of the checkout's `.git` file, relative to its own directory under worktree.useRelativePaths.
+      const gitdir = (await readFile(path.join(metadata, name, "gitdir"), "utf8")).trim();
+      const root = path.dirname(path.resolve(metadata, name, gitdir));
       // Codex runs at the workspace's place in the checkout, as it does for a subdirectory of the repository.
       const relative = path.relative(realpathSync.native(top.stdout.trim()), realpathSync.native(workspace));
       return { root, cwd: path.join(root, relative) };

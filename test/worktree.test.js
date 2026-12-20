@@ -10,7 +10,7 @@ import { findCodexWorktree } from "../src/worktree.js";
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }).trim();
 
 /** A repository with a `sub` directory, and a detached worktree whose owner record names `threadId`, as Codex 0.179 writes it. */
-async function repoWithCodexWorktree(threadId) {
+async function repoWithCodexWorktree(threadId, gitConfig = []) {
   const base = await realpath(await mkdtemp(path.join(tmpdir(), "cdm-wt-")));
   const repo = path.join(base, "repo");
   await mkdir(path.join(repo, "sub"), { recursive: true });
@@ -20,7 +20,7 @@ async function repoWithCodexWorktree(threadId) {
   git(repo, "add", ".");
   git(repo, "-c", "user.email=p@example.com", "-c", "user.name=p", "commit", "-q", "-m", "seed");
   const checkout = path.join(base, "codex-worktrees", "1a2b", "repo");
-  git(repo, "worktree", "add", "-q", "--detach", checkout, "HEAD");
+  git(repo, ...gitConfig, "worktree", "add", "-q", "--detach", checkout, "HEAD");
   const record = path.resolve(checkout, git(checkout, "rev-parse", "--git-path", "codex-thread.json"));
   await writeFile(record, JSON.stringify({ version: 1, ownerThreadId: threadId }));
   return { repo, checkout };
@@ -33,6 +33,11 @@ test("findCodexWorktree finds the checkout Codex bound to the thread, at the wor
     cwd: path.join(checkout, "sub"),
   });
   assert.deepEqual(await findCodexWorktree({ workspace: repo, threadId: "tid-owner" }), { root: checkout, cwd: checkout });
+});
+
+test("findCodexWorktree finds a checkout git recorded with a relative path", async () => {
+  const { repo, checkout } = await repoWithCodexWorktree("tid-relative", ["-c", "worktree.useRelativePaths=true"]);
+  assert.deepEqual(await findCodexWorktree({ workspace: repo, threadId: "tid-relative" }), { root: checkout, cwd: checkout });
 });
 
 test("findCodexWorktree is null when no checkout names the thread", async () => {
