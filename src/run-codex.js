@@ -327,6 +327,20 @@ function createEventReducer({ emit, onThreadId }) {
     toolCalls: new Map(),
   };
 
+  let todoLine = null;
+  // Codex reports a step only as done or not, so the current step is the first one not done. Each
+  // tick of the list arrives as a whole list, unchanged steps included.
+  const announceTodo = (item) => {
+    const steps = Array.isArray(item.items) ? item.items : [];
+    if (!steps.length) return;
+    const i = steps.findIndex((s) => !s?.completed);
+    const line =
+      i === -1 ? `todos ${steps.length}/${steps.length} complete` : `todo ${i + 1}/${steps.length}: ${oneLine(steps[i]?.text)}`;
+    if (line === todoLine) return;
+    todoLine = line;
+    emit(line);
+  };
+
   const recordToolCall = (item) => {
     const command =
       item.type === "command_execution" ? oneLine(agentCommand(String(item.command || item.command_line || ""))) : undefined;
@@ -371,6 +385,9 @@ function createEventReducer({ emit, onThreadId }) {
       // Latest wins until turn.failed settles it: an earlier notice is one the run got
       // past, and the JSONL event carries no flag to tell a retry from a verdict.
       state.agentError = readAgentError(event) || state.agentError;
+    } else if (event?.type === "item.updated") {
+      // Codex 0.179 sends item.updated for a todo_list only.
+      if (event.item?.type === "todo_list") announceTodo(event.item);
     } else if (event?.type === "item.started" || event?.type === "item.completed") {
       const item = event.item;
       if (!item) return;
@@ -404,11 +421,23 @@ function createEventReducer({ emit, onThreadId }) {
           emit(n ? `editing ${n} file(s)` : "editing files");
         }
       } else if (item.type === "web_search") {
-        emit("web search");
+        // Codex fills in the query and action only once the call returns.
+        if (!started) emit(describeWebCall(item));
       } else if (item.type === "mcp_tool_call") {
         if (started) {
           emit(item.server && item.tool ? `mcp: ${item.server}/${item.tool}` : "mcp tool call");
         }
+      } else if (item.type === "collab_tool_call") {
+        // A `wait` only idles until a subagent ends, which sub_agent_activity reports.
+        if (started && item.tool === "spawn_agent") emit("subagent started");
+      } else if (item.type === "sub_agent_activity") {
+        if (!started && item.kind === "completed") emit("subagent completed");
+      } else if (item.type === "agent_message") {
+        // The final_answer phase is the result. Commentary is the agent's note between tool calls.
+        const text = item.phase === "commentary" ? oneLine(item.text) : "";
+        if (text) emit(`Codex: ${text.length > MAX_NOTE_CHARS ? text.slice(0, MAX_NOTE_CHARS) + "…" : text}`);
+      } else if (item.type === "todo_list") {
+        announceTodo(item);
       } else if (item.type === "error") {
         // Codex's own notices, on healthy runs too: a rerouted model (not the one asked for), a
         // deprecated setting (the next breaking CLI), missing metadata. Kept once each, by text.
@@ -522,6 +551,22 @@ function addUsage(total, turn) {
 
 // Codex reports a multi-line script verbatim, and a warning or a result field is read as one line.
 const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+
+// A host shows progress as one status line.
+const MAX_NOTE_CHARS = 400;
+
+// Codex 0.179 reports a page opened by reference as action `other`, and a find with no URL; the
+// page is the first result in both.
+function describeWebCall(item) {
+  const action = item.action ?? {};
+  const url = oneLine(action.url || item.results?.[0]?.url);
+  if (action.type === "search") {
+    const query = oneLine(action.query || item.query);
+    return query ? `web search: ${query}` : "web search";
+  }
+  if (action.type === "find_in_page") return `web: find "${oneLine(action.pattern)}"${url ? ` in ${url}` : ""}`;
+  return url ? `web: ${url}` : "web search";
+}
 
 // Not tool calls; a todo_list is one item Codex keeps updating for the whole turn, and a
 // function_call_output is the result of a call already counted.

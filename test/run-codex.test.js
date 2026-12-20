@@ -629,6 +629,106 @@ test("an MCP call is announced once, by server and tool", async () => {
   assert.equal(progress.filter((m) => m === "mcp: exa/web_search_exa").length, 1);
 });
 
+// Printed by Codex 0.179.0, a web call cut to its first result.
+const TODO_LINES = [
+  '{"type":"item.started","item":{"id":"item_2","type":"todo_list","items":[{"text":"Create a.txt containing the word alpha.","completed":false},{"text":"Create b.txt containing the word beta.","completed":false},{"text":"Run git status --short.","completed":false},{"text":"Reply with one line naming the two files.","completed":false}]}}',
+  '{"type":"item.updated","item":{"id":"item_2","type":"todo_list","items":[{"text":"Create a.txt containing the word alpha.","completed":true},{"text":"Create b.txt containing the word beta.","completed":false},{"text":"Run git status --short.","completed":false},{"text":"Reply with one line naming the two files.","completed":false}]}}',
+  '{"type":"item.updated","item":{"id":"item_2","type":"todo_list","items":[{"text":"Create a.txt containing the word alpha.","completed":true},{"text":"Create b.txt containing the word beta.","completed":true},{"text":"Run git status --short.","completed":false},{"text":"Reply with one line naming the two files.","completed":false}]}}',
+  '{"type":"item.updated","item":{"id":"item_2","type":"todo_list","items":[{"text":"Create a.txt containing the word alpha.","completed":true},{"text":"Create b.txt containing the word beta.","completed":true},{"text":"Run git status --short.","completed":true},{"text":"Reply with one line naming the two files.","completed":false}]}}',
+  '{"type":"item.updated","item":{"id":"item_2","type":"todo_list","items":[{"text":"Create a.txt containing the word alpha.","completed":true},{"text":"Create b.txt containing the word beta.","completed":true},{"text":"Run git status --short.","completed":true},{"text":"Reply with one line naming the two files.","completed":true}]}}',
+  '{"type":"item.completed","item":{"id":"item_2","type":"todo_list","items":[{"text":"Create a.txt containing the word alpha.","completed":true},{"text":"Create b.txt containing the word beta.","completed":true},{"text":"Run git status --short.","completed":true},{"text":"Reply with one line naming the two files.","completed":true}]}}',
+];
+const WEB_LINES = [
+  '{"type":"item.started","item":{"id":"item_1","type":"web_search","call_id":"exec-1f3e94dc-0952-4d7a-867e-fcce452ff802","query":"","action":{"type":"other"}}}',
+  '{"type":"item.completed","item":{"id":"item_1","type":"web_search","call_id":"exec-1f3e94dc-0952-4d7a-867e-fcce452ff802","query":"Rust 1.100.0 announcement","action":{"type":"search","query":"Rust 1.100.0 announcement"},"results":[{"type":"text_result","domain":"blog.rust-lang.org","ref_id":"turn0search0","title":"Announcing Rust 1.100.0 | Rust Blog","url":"https://blog.rust-lang.org/releases/latest/"}]}}',
+  '{"type":"item.started","item":{"id":"item_3","type":"web_search","call_id":"exec-3acb2c05-f804-4fb4-b8e2-dbb90b2bb022","query":"","action":{"type":"other"}}}',
+  '{"type":"item.completed","item":{"id":"item_3","type":"web_search","call_id":"exec-3acb2c05-f804-4fb4-b8e2-dbb90b2bb022","query":"","action":{"type":"other"},"results":[{"type":"text_result","domain":"blog.rust-lang.org","ref_id":"turn1view0","title":"Announcing Rust 1.100.0 | Rust Blog","url":"https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/"}]}}',
+  '{"type":"item.started","item":{"id":"item_5","type":"web_search","call_id":"exec-f9ab610b-5d95-483d-a706-dc465e26b7f5","query":"","action":{"type":"other"}}}',
+  `{"type":"item.completed","item":{"id":"item_5","type":"web_search","call_id":"exec-f9ab610b-5d95-483d-a706-dc465e26b7f5","query":"'stabilized'","action":{"type":"find_in_page","pattern":"stabilized"},"results":[{"type":"text_result","domain":"blog.rust-lang.org","ref_id":"turn2view0","title":"Announcing Rust 1.100.0 | Rust Blog","url":"https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/"}]}}`,
+  '{"type":"item.started","item":{"id":"item_1","type":"web_search","call_id":"exec-58d535d9-3ab2-418c-a58d-8a60ec994c26","query":"","action":{"type":"other"}}}',
+  '{"type":"item.completed","item":{"id":"item_1","type":"web_search","call_id":"exec-58d535d9-3ab2-418c-a58d-8a60ec994c26","query":"https://blog.rust-lang.org/releases/","action":{"type":"open_page","url":"https://blog.rust-lang.org/releases/"},"results":[{"type":"text_result","domain":"blog.rust-lang.org","ref_id":"turn0view0","title":"The Rust Release Announcements","url":"https://blog.rust-lang.org/releases/"}]}}',
+];
+const SUBAGENT_LINES = [
+  '{"type":"item.started","item":{"id":"item_0","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":["01a29377-4a3e-7c53-b162-3fd5701d42b3"],"prompt":null,"agents_states":{},"status":"in_progress"}}',
+  '{"type":"item.completed","item":{"id":"item_0","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":["01a29377-4a3e-7c53-b162-3fd5701d42b3"],"prompt":null,"agents_states":{},"status":"completed"}}',
+  '{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":["01a29377-5136-7712-8da6-e2b8db8abf47"],"prompt":null,"agents_states":{},"status":"in_progress"}}',
+  '{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":["01a29377-5136-7712-8da6-e2b8db8abf47"],"prompt":null,"agents_states":{},"status":"completed"}}',
+  '{"type":"item.started","item":{"id":"item_2","type":"sub_agent_activity","kind":"interacted"}}',
+  '{"type":"item.completed","item":{"id":"item_2","type":"sub_agent_activity","kind":"interacted"}}',
+  '{"type":"item.started","item":{"id":"item_3","type":"collab_tool_call","tool":"wait","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":[],"prompt":null,"agents_states":{},"status":"in_progress"}}',
+  '{"type":"item.started","item":{"id":"item_4","type":"sub_agent_activity","kind":"completed"}}',
+  '{"type":"item.completed","item":{"id":"item_4","type":"sub_agent_activity","kind":"completed"}}',
+  '{"type":"item.completed","item":{"id":"item_3","type":"collab_tool_call","tool":"wait","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":[],"prompt":null,"agents_states":{},"status":"completed"}}',
+  '{"type":"item.started","item":{"id":"item_5","type":"collab_tool_call","tool":"wait","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":[],"prompt":null,"agents_states":{},"status":"in_progress"}}',
+  '{"type":"item.completed","item":{"id":"item_5","type":"collab_tool_call","tool":"wait","sender_thread_id":"01a29377-3517-7eb2-b925-0bb12e5a4049","receiver_thread_ids":[],"prompt":null,"agents_states":{},"status":"completed"}}',
+  '{"type":"item.started","item":{"id":"item_7","type":"sub_agent_activity","kind":"completed"}}',
+  '{"type":"item.completed","item":{"id":"item_7","type":"sub_agent_activity","kind":"completed"}}',
+  '{"type":"item.started","item":{"id":"item_8","type":"sub_agent_activity","kind":"interrupted"}}',
+  '{"type":"item.completed","item":{"id":"item_8","type":"sub_agent_activity","kind":"interrupted"}}',
+];
+const MESSAGE_LINES = [
+  '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll inspect `check.mjs` and `math.js` to identify the failing behavior.","phase":"commentary"}}',
+  '{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"I found the bug: `add` subtracts its arguments, so I’ll change it to addition.","phase":"commentary"}}',
+  '{"type":"item.completed","item":{"id":"item_6","type":"agent_message","text":"I’ll run `node check.mjs` to confirm the fix.","phase":"commentary"}}',
+  '{"type":"item.completed","item":{"id":"item_9","type":"agent_message","text":"Fixed `math.js`; `node check.mjs` passes.","phase":"final_answer"}}',
+];
+
+/** The progress lines a run reports for `lines`, printed verbatim. */
+async function progressOf(lines) {
+  const progress = [];
+  const result = await runLines(lines, { finalMessage: "ok", onProgress: (m) => progress.push(m) });
+  assert.equal(result.status, "completed");
+  return progress;
+}
+
+test("a to-do list is announced by its current step, and again only when that changes", async () => {
+  const progress = await progressOf(TODO_LINES);
+  assert.deepEqual(progress.filter((m) => /^todos? /.test(m)), [
+    "todo 1/4: Create a.txt containing the word alpha.",
+    "todo 2/4: Create b.txt containing the word beta.",
+    "todo 3/4: Run git status --short.",
+    "todo 4/4: Reply with one line naming the two files.",
+    "todos 4/4 complete",
+  ]);
+});
+
+test("a web call is announced once it returns, by its query, its page or its find", async () => {
+  const progress = await progressOf(WEB_LINES);
+  assert.deepEqual(progress.filter((m) => m.startsWith("web")), [
+    "web search: Rust 1.100.0 announcement",
+    "web: https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/",
+    'web: find "stabilized" in https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/',
+    "web: https://blog.rust-lang.org/releases/",
+  ]);
+});
+
+test("a subagent is announced when it starts and when it completes, and nothing else of it", async () => {
+  const progress = await progressOf(SUBAGENT_LINES);
+  assert.deepEqual(progress.filter((m) => m.startsWith("subagent")), [
+    "subagent started",
+    "subagent started",
+    "subagent completed",
+    "subagent completed",
+  ]);
+});
+
+test("the agent's commentary between tool calls is announced, its final answer is not", async () => {
+  const progress = await progressOf(MESSAGE_LINES);
+  assert.deepEqual(progress.filter((m) => m.startsWith("Codex: ")), [
+    "Codex: I’ll inspect `check.mjs` and `math.js` to identify the failing behavior.",
+    "Codex: I found the bug: `add` subtracts its arguments, so I’ll change it to addition.",
+    "Codex: I’ll run `node check.mjs` to confirm the fix.",
+  ]);
+  assert.ok(!progress.some((m) => m.includes("Fixed `math.js`")), JSON.stringify(progress));
+});
+
+test("a long commentary is cut to 400 characters", async () => {
+  const text = "a".repeat(395) + " bcdefghij";
+  const line = JSON.stringify({ type: "item.completed", item: { id: "item_0", type: "agent_message", text, phase: "commentary" } });
+  const progress = await progressOf([line]);
+  assert.deepEqual(progress.filter((m) => m.startsWith("Codex: ")), [`Codex: ${text.slice(0, 400)}…`]);
+});
+
 test("describeNonSuccessfulItem collapses a multi-line command onto one line", () => {
   assert.equal(
     describeNonSuccessfulItem({
