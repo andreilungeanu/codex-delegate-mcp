@@ -261,7 +261,7 @@ async function probeModelCatalog(agent, execFileImpl, warnings) {
   const defaultEntry = all.find((model) => model?.slug === DEFAULT_MODEL);
   if (!defaultEntry) {
     warnings.push(
-      `The default model ${DEFAULT_MODEL} is not in the catalog this CLI prints. Every delegation that does not name its own model asks for it, so all of them would fail at the API. DEFAULT_MODEL in src/command.js is where it goes.`
+      `The default model ${DEFAULT_MODEL} is not in the catalog this CLI prints. Every new thread that does not name its own model asks for it, so those would fail at the API. DEFAULT_MODEL in src/command.js is where it goes.`
     );
   }
 
