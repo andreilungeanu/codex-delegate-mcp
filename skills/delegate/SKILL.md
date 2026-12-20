@@ -26,8 +26,7 @@ Call the codex-delegate-mcp `delegate` tool; never run `codex` from the shell.
 
 ## Ask and compare
 
-`mode: "ask"` answers a question or gives a second opinion. Codex receives the brief unchanged,
-so say in it that you want an answer and no edits. To compare models, send the same
+`mode: "ask"` answers a question or gives a second opinion. To compare models, send the same
 brief in parallel calls, one `model` per call or another plugin's `delegate` tool, then set the
 answers side by side with your own view. Check the claims that matter before relaying them.
 
