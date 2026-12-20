@@ -6,6 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-20
+
+### Added
+
+- `worktree: true` runs a new thread in a Codex-managed git worktree (`codex exec --worktree`). The
+  result's `worktree` names the checkout, and `workspace` and edited files point inside it.
+- `CODEX_DELEGATE_FULL_ACCESS=1` runs every mode with `--dangerously-bypass-approvals-and-sandbox`,
+  as every run did before this release.
+- `doctor deep` checks that `codex exec --help` lists the permission flags delegation passes.
+
+### Changed
+
+- `ask`, `plan` and `review` run in Codex's read-only sandbox with `approval_policy="never"`: their
+  shell cannot write or reach the network. `agent` runs in the workspace-write sandbox with network
+  on, and Codex's auto-reviewer approves or refuses writes outside the workspace and commands Codex's
+  rules hold for review. A `default_permissions` profile in `config.toml` does not loosen either.
+- Every run loads `~/.codex/config.toml`, so its plugins, MCP servers and model provider apply.
+  `--ignore-user-config` and `--strict-config` are no longer passed.
+- A resume that names no `model` or `reasoningEffort` sends neither, so Codex CLI 0.178.0 and later
+  keep the thread's.
+- `usage` sums the goal turns Codex CLI 0.178.0 runs in one exec.
+
+### Fixed
+
+- Results, hook prompts and subagent activity Codex CLI 0.178 reports as items no longer count as
+  tool calls in `execution`.
+- A run that broke reports tool calls Codex interrupted beside failed and declined ones.
+- `doctor` names a workload identity login as one, without its account ids.
+
 ## [3.5.0] - 2026-12-20
 
 ### Added
