@@ -1619,6 +1619,18 @@ test("execution counts each tool call once by type and lists a repeated command 
   });
 });
 
+test("execution leaves out the results, hook prompts and subagent activity Codex 0.178 reports as items", async () => {
+  const spawn = { id: "s1", type: "collab_tool_call", tool: "spawn_agent", status: "in_progress" };
+  const out = await runEvents(turn([
+    started({ id: "t1", type: "tool_call", tool: "exec" }), completed({ id: "t1", type: "tool_call", tool: "exec" }),
+    completed({ id: "f1", type: "function_call_output", name: "exec" }),
+    completed({ id: "h1", type: "hook_prompt" }),
+    started(spawn), completed({ ...spawn, status: "completed" }),
+    completed({ id: "a2", type: "sub_agent_activity", kind: "completed" }),
+  ]));
+  assert.deepEqual(out.execution, { toolCalls: { tool_call: 1, collab_tool_call: 1 } });
+});
+
 test("execution gives a status only to a command without an exit code", async () => {
   const out = await runEvents(turn([
     started(commandItem("c1", "bash -lc 'npm run dev'")),

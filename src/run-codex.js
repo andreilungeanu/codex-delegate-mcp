@@ -523,8 +523,17 @@ function addUsage(total, turn) {
 // Codex reports a multi-line script verbatim, and a warning or a result field is read as one line.
 const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 
-// Not tool calls; a todo_list is one item Codex keeps updating for the whole turn.
-const NOT_TOOL_CALLS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
+// Not tool calls; a todo_list is one item Codex keeps updating for the whole turn, and a
+// function_call_output is the result of a call already counted.
+const NOT_TOOL_CALLS = new Set([
+  "agent_message",
+  "reasoning",
+  "todo_list",
+  "error",
+  "function_call_output",
+  "hook_prompt",
+  "sub_agent_activity",
+]);
 
 // The newest commands, where a test run usually lands, plus older ones that failed.
 export const RECENT_COMMANDS = 8;
