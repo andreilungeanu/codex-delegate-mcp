@@ -348,7 +348,7 @@ test("a completed turn keeps its intermediate tool failures out of warnings", as
   // fired on most healthy runs, so it taught the caller to skim the array that also
   // carries capacity errors and truncated results.
   assert.ok(
-    !result.warnings.some((w) => /reported failed or declined/.test(w)),
+    !result.warnings.some((w) => /reported failed, declined or interrupted/.test(w)),
     `a completed turn must not warn about its intermediate calls, got ${JSON.stringify(result.warnings)}`
   );
 });
@@ -390,9 +390,23 @@ test("a run that broke still reports the calls that failed on the way down", asy
   assert.notEqual(result.status, "completed");
   assert.ok(
     result.warnings.some(
-      (w) => /reported failed or declined/.test(w) && /npm test/.test(w)
+      (w) => /reported failed, declined or interrupted/.test(w) && /npm test/.test(w)
     ),
     `a broken run must name the calls that failed, got ${JSON.stringify(result.warnings)}`
+  );
+});
+
+test("a run that broke reports a subagent call Codex interrupted, by its tool", async () => {
+  const result = await runLines([
+    { type: "thread.started", thread_id: "tid-interrupted" },
+    { type: "turn.started" },
+    { type: "item.completed", item: { id: "s1", type: "collab_tool_call", tool: "wait", status: "interrupted" } },
+    { type: "turn.failed", error: { message: "capacity" } },
+  ]);
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.warnings.some((w) => w.includes('collab_tool_call "wait" interrupted') && /interrupted: /.test(w)),
+    JSON.stringify(result.warnings)
   );
 });
 

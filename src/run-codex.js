@@ -376,10 +376,10 @@ function createEventReducer({ emit, onThreadId }) {
       if (!item) return;
       // Codex announces each item twice, started then completed.
       const started = event.type === "item.started";
-      // A failed or declined call leaves the turn "completed". Reported, not interpreted: a red suite
-      // is "failed" too, and on Windows the code is the shell's — pwsh -Command turns a denial, a red
-      // suite, a missing binary and `process.exit(3)` all into exit 1.
-      if (!started && (item.status === "failed" || item.status === "declined")) {
+      // A failed, declined or interrupted call leaves the turn "completed". Reported, not interpreted:
+      // a red suite is "failed" too, and on Windows the code is the shell's — pwsh -Command turns a
+      // denial, a red suite, a missing binary and `process.exit(3)` all into exit 1.
+      if (!started && UNSUCCESSFUL.has(item.status)) {
         state.nonSuccessfulItems.push(describeNonSuccessfulItem(item));
       }
       if (typeof item.type === "string" && !NOT_TOOL_CALLS.has(item.type)) recordToolCall(item);
@@ -471,7 +471,7 @@ function buildRunWarnings({
     const more =
       nonSuccessfulItems.length > 3 ? ` (+${nonSuccessfulItems.length - 3} more)` : "";
     warnings.push(
-      `${nonSuccessfulItems.length} Codex tool call(s) reported failed or declined during this turn: ${shown}${more}. declined: the command never ran, so its effect is absent. failed: it ran and exited non-zero — normal for a red suite, and the status does not identify a cause.`
+      `${nonSuccessfulItems.length} Codex tool call(s) reported failed, declined or interrupted during this turn: ${shown}${more}. declined: the command never ran, so its effect is absent. failed: it ran and exited non-zero — normal for a red suite, and the status does not identify a cause. interrupted: it stopped before finishing.`
     );
   }
   // On every run, unlike the tool failures above: Codex raises these sparingly, and
@@ -534,6 +534,8 @@ const NOT_TOOL_CALLS = new Set([
   "hook_prompt",
   "sub_agent_activity",
 ]);
+
+const UNSUCCESSFUL = new Set(["failed", "declined", "interrupted"]);
 
 // The newest commands, where a test run usually lands, plus older ones that failed.
 export const RECENT_COMMANDS = 8;
@@ -633,10 +635,10 @@ function shellWords(text) {
 export function describeNonSuccessfulItem(item) {
   const kind = String(item?.type || "item");
   // An MCP call has no command to quote; its server and tool are what the caller can
-  // act on, and its error is the one line that says why.
+  // act on, and its error is the one line that says why. A subagent call has only its tool.
   const detail =
     oneLine(item?.command || item?.command_line) ||
-    (item?.server && item?.tool ? `${item.server}/${item.tool}` : "");
+    (item?.server && item?.tool ? `${item.server}/${item.tool}` : oneLine(item?.tool));
   const status = item?.status ? ` ${item.status}` : "";
   const exit = Number.isInteger(item?.exit_code) ? ` exit ${item.exit_code}` : "";
   const error = oneLine(item?.error?.message);
