@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { codexHome } from "./fixtures/codex-home.mjs";
-import { customProvider } from "../src/codex-config.js";
+import { customProvider, configModel } from "../src/codex-config.js";
 
 test("customProvider reads the top-level model_provider of $CODEX_HOME/config.toml", async () => {
   for (const [config, expected] of [
@@ -14,4 +14,9 @@ test("customProvider reads the top-level model_provider of $CODEX_HOME/config.to
   ]) {
     assert.equal(customProvider({ CODEX_HOME: await codexHome(config) }), expected, JSON.stringify(config));
   }
+});
+
+test("configModel reads the top-level model, not one under a table", async () => {
+  assert.equal(configModel({ CODEX_HOME: await codexHome('model_provider = "cloud"\nmodel = "DeepSeek-V4.1-Flash-1214"\n') }), "DeepSeek-V4.1-Flash-1214");
+  assert.equal(configModel({ CODEX_HOME: await codexHome('[profiles.fast]\nmodel = "gpt-6-luna"\n') }), null);
 });

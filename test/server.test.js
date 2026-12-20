@@ -706,6 +706,15 @@ test("on a custom provider the model and level fields name it and Codex's config
   assert.equal(shape.reasoningEffort.description, `Reasoning level. ${omitted}`);
 });
 
+test("on a custom provider the model field names the model Codex's config runs", async () => {
+  const env = { CODEX_HOME: await codexHome('model_provider = "lmstudio"\nmodel = "meta/muse-glimmer-1.5"\n') };
+  const { shape } = buildServer({ env })._registeredTools.delegate.inputSchema;
+  assert.equal(
+    shape.model.description,
+    "A model id the lmstudio provider in Codex's config serves. Omitted, a new thread runs meta/muse-glimmer-1.5 and a resume keeps the thread's."
+  );
+});
+
 test("the level field names no shortfall when every listed model reaches the top level", () => {
   const levels = [{ effort: "low" }, { effort: "xhigh" }];
   const catalog = [

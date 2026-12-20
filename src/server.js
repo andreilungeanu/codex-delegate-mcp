@@ -19,7 +19,7 @@ import {
 import { executeDelegate as executeDelegateDefault } from "./delegate.js";
 import { runDoctor as runDoctorDefault } from "./doctor.js";
 import { readModelCatalog, listedSlugs, listedEfforts, modelEfforts } from "./model-catalog.js";
-import { customProvider } from "./codex-config.js";
+import { customProvider, configModel } from "./codex-config.js";
 import { createOperationRegistry } from "./ops.js";
 import { installSignalCleanup } from "./shutdown.js";
 import { resolveCodex } from "./resolve-codex.js";
@@ -277,6 +277,7 @@ export function buildServer({
   // Tasks only on a 2026-07-28 instance: the SDK also lifts envelope keys off 2025-era requests.
   const servesTasks = era === "modern";
   const provider = customProvider(env);
+  const providerModel = provider ? configModel(env) : null;
   const server = new McpServer(SERVER_INFO, {
     instructions: isFullAccess(env) ? FULL_ACCESS_INSTRUCTIONS : SERVER_INSTRUCTIONS,
     capabilities: {
@@ -321,7 +322,7 @@ export function buildServer({
           .optional()
           .describe(
             provider
-              ? `A model id the ${provider} provider in Codex's config serves. ${OMITTED_ON_PROVIDER}`
+              ? `A model id the ${provider} provider in Codex's config serves. ${providerModel ? omitted(providerModel) : OMITTED_ON_PROVIDER}`
               : `${describeModelField(catalog)} ${omitted(DEFAULT_MODEL)}`
           ),
         reasoningEffort: z

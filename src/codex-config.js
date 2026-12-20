@@ -12,6 +12,22 @@ import path from "node:path";
  * @returns {string | null}
  */
 export function customProvider(env = process.env) {
+  const id = topLevelString(env, "model_provider");
+  return id && id !== "openai" ? id : null;
+}
+
+/**
+ * The `model` the user's Codex config names, or null.
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string | null}
+ */
+export function configModel(env = process.env) {
+  return topLevelString(env, "model");
+}
+
+/** @param {NodeJS.ProcessEnv} env @param {string} key */
+function topLevelString(env, key) {
   const home = String(env?.CODEX_HOME ?? "").trim() || path.join(os.homedir(), ".codex");
   let text;
   try {
@@ -19,14 +35,12 @@ export function customProvider(env = process.env) {
   } catch {
     return null;
   }
+  const pattern = new RegExp(`^\\s*${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')\\s*(?:#.*)?$`);
   for (const line of text.split(/\r?\n/)) {
     // A key after the first table header belongs to that table.
     if (/^\s*\[/.test(line)) break;
-    const match = /^\s*model_provider\s*=\s*(?:"([^"]*)"|'([^']*)')\s*(?:#.*)?$/.exec(line);
-    if (match) {
-      const id = (match[1] ?? match[2]).trim();
-      return id && id !== "openai" ? id : null;
-    }
+    const match = pattern.exec(line);
+    if (match) return (match[1] ?? match[2]).trim() || null;
   }
   return null;
 }
