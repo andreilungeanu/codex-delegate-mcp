@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-20
+
+Custom models: Codex Delegate runs any model the provider in your Codex config serves, a local
+server such as LM Studio or a cloud provider that serves the Responses API. Set the provider up in
+`~/.codex/config.toml` as Codex documents; the agent's calls stay the same.
+
+### Added
+
+- Custom model providers. When the top-level `model_provider` in `$CODEX_HOME/config.toml` names a
+  provider other than `openai`, a new thread sends no model or reasoning level, so Codex runs the
+  config's, and a `model` the agent names is forwarded without the catalog check. The `model` and
+  `reasoningEffort` fields name the provider, and `model` names the model the config runs.
+- `images` attaches image files with `--image` on a new thread or a resume, resolved against
+  `workspace`. Not in `review`.
+- `doctor deep` adds `network`, Codex's own network checks (`codex doctor --network-only`), and
+  `sandbox`, a write test under the workspace-write and read-only sandboxes with no model call.
+- Progress notifications name web searches and the pages Codex opens, Codex's notes between tool
+  calls (up to 400 characters), subagent starts and ends, and the current todo step.
+
+### Changed
+
+- `doctor` names a custom provider in `auth.provider`. With one, a logged-out `codex login status`
+  is not a warning, and `deep` reports `models` as `{ ran: false, reason: "custom provider" }`.
+- The delegate skill no longer asks the agent to request no edits in `ask`, which runs read-only.
+
 ## [3.6.0] - 2026-12-20
 
 ### Added
