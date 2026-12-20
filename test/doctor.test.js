@@ -10,6 +10,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { runDoctor, readLatestCodexVersion, probeSandbox } from "../src/doctor.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
 import { VERSION } from "../src/version.js";
+import { codexHome } from "./fixtures/codex-home.mjs";
 
 // Codex's help surfaces, reduced to the flags doctor reads.
 const HELP = "--json --output-last-message --sandbox";
@@ -135,6 +136,28 @@ test("a non-zero exit from login status reads as logged out, with what to run", 
 
   assert.deepEqual(out.auth, { status: "logged-out", detail: "Not logged in" });
   assert.ok(out.warnings.includes("Codex is not logged in. Run `codex login`."));
+});
+
+test("on a custom provider a logged-out OpenAI account is not warned on, and deep skips the default-model checks", async () => {
+  let catalogReads = 0;
+  const out = await runDoctor(
+    options({
+      env: { CODEX_HOME: await codexHome('model_provider = "lmstudio"\n') },
+      deep: true,
+      execFileImpl: async (_command, args) => {
+        const call = args.join(" ");
+        if (call === "login status") throw Object.assign(new Error("exited"), { code: 1, stdout: "", stderr: "Not logged in" });
+        if (call === "debug models") catalogReads++;
+        if (call.startsWith("doctor")) return { stdout: JSON.stringify({ overallStatus: "ok", checks: {} }), stderr: "" };
+        return { stdout: call === "debug models" ? JSON.stringify({ models: [] }) : HELP, stderr: "" };
+      },
+    })
+  );
+
+  assert.deepEqual(out.auth, { status: "logged-out", detail: "Not logged in", provider: "lmstudio" });
+  assert.deepEqual(out.models, { ran: false, reason: "custom provider" });
+  assert.equal(catalogReads, 0);
+  assert.deepEqual(out.warnings, []);
 });
 
 test("a login probe that never answers is unknown, not logged out", async () => {

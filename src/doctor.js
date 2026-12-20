@@ -10,6 +10,7 @@ import { readModelCatalog, modelEfforts } from "./model-catalog.js";
 import { readRateLimits, describeUsage } from "./account.js";
 import { isGitRepo } from "./git-preflight.js";
 import { readPackageVersion } from "./version.js";
+import { customProvider } from "./codex-config.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -94,8 +95,11 @@ export async function runDoctor({
 
   // Never rejects, so it can wait unawaited while the login probe runs.
   const latestRead = agent.found ? readLatest() : null;
+  const provider = customProvider(env);
   const auth = await probeLogin(agent, execFileImpl);
-  if (auth.status === "logged-out") warnings.push("Codex is not logged in. Run `codex login`.");
+  if (provider) auth.provider = provider;
+  // `codex login status` checks the OpenAI login whichever provider config.toml selects.
+  if (auth.status === "logged-out" && !provider) warnings.push("Codex is not logged in. Run `codex login`.");
   const latest = await latestRead;
   if (latest) {
     agent.latestVersion = latest;
@@ -124,7 +128,8 @@ export async function runDoctor({
   if (deep && agent.found) {
     const [, models, rawUsage, network, sandbox] = await Promise.all([
       checkHelpSurfaces(agent, execFileImpl, warnings, isFullAccess(env)),
-      probeModelCatalog(agent, execFileImpl, warnings),
+      // Codex prints OpenAI's catalog unless the provider supplies one, and no default goes to a custom provider.
+      provider ? { ran: false, reason: "custom provider" } : probeModelCatalog(agent, execFileImpl, warnings),
       readUsage({ command: agent.command, commandArgs: agent.commandArgs }),
       probeNetwork(agent, execFileImpl, warnings),
       checkSandbox(agent, execFileImpl, warnings, { fullAccess: isFullAccess(env) }),
