@@ -1,6 +1,6 @@
 # Codex Delegate
 
-**Turn your coding agent into a council. Bring GPT-6.2 Sol and Astra into the conversation, then hand them the work.**
+**Turn your coding agent into a council. Bring GPT-6.3 Astra and GPT-6.2 Sol into the conversation, then hand them the work.**
 
 [![npm version](https://img.shields.io/npm/v/codex-delegate-mcp)](https://www.npmjs.com/package/codex-delegate-mcp)
 [![npm downloads](https://img.shields.io/npm/dt/codex-delegate-mcp)](https://www.npmjs.com/package/codex-delegate-mcp)
@@ -46,7 +46,8 @@ Your agent writes the brief, Codex edits the files, and your agent reads the dif
 
 - 📦 **One result you can review** — a compact JSON block: the final answer, `status`, the files Codex's edit tools reported changing, cumulative thread token counts, and the `threadId` to continue from. Fields that carry no signal are omitted.
 - ⏳ **Runs in the background, with MCP Tasks** — `delegate` serves the MCP Tasks extension (`io.modelcontextprotocol/tasks`), so a host that speaks it gets a task back once Codex starts its thread and the result when Codex finishes. In the main session of the interactive Claude Code CLI, you keep working and the result arrives as a task notification; calls from subagents wait for the result.
-- 🧑‍🤝‍🧑 **Run several, cancel cleanly** — the same question across models, or independent workers on independent directories. `cancel` waits for the exit; when it cannot confirm one, the delegate result warns.
+- 🧑‍🤝‍🧑 **Run several, cancel cleanly** — the same question across models, or independent workers, each in its own directory or Codex worktree (`worktree: true`). `cancel` waits for the exit; when it cannot confirm one, the delegate result warns.
+- 🔒 **Sandboxed by mode** — `ask`, `plan` and `review` run read-only and offline. `agent` writes inside the workspace with network access, and Codex's auto-reviewer approves or refuses anything beyond it.
 - 🔋 **Runs on Codex's own account** — delegated work uses whatever the Codex CLI is signed in with, plan or API key, separate from your host's chat quota.
 - 🤝 **One-command install** — Claude Code, Google Antigravity, GitHub Copilot CLI, Cursor and VS Code take it as a plugin, with a skill that teaches your agent to write the brief and review the result. JetBrains, Devin Desktop (Windsurf), Visual Studio and the rest add the stdio server in settings.
 - 🩺 **`doctor`** — checks the Codex CLI, login and workspace, and lists what needs action.
@@ -55,13 +56,13 @@ Your agent writes the brief, Codex edits the files, and your agent reads the dif
 
 ## Your agent and its peers
 
-Each plugin works on its own, and they are built to work together. Install the ones your subscriptions cover, and the agent you already use can bring Gemini 4 Neon, Carbon or Hydrogen, GPT-6.2 Sol or Astra, and Grok 4.7 or Composer 2.5 into the same conversation as peers. One question goes to all of them in parallel, and your agent sets their answers beside its own.
+Each plugin works on its own, and they are built to work together. Install the ones your subscriptions cover, and the agent you already use can bring Gemini 4 Neon, Carbon or Hydrogen, GPT-6.3 Astra or GPT-6.2 Sol, and Grok 4.7 or Composer 2.5 into the same conversation as peers. One question goes to all of them in parallel, and your agent sets their answers beside its own.
 
 > Ask Gemini Neon, Codex Sol and Grok 4.7 how they would restructure the auth module, then tell me where they agree.
 
 ![A terminal recording of Claude Code asking Gemini Neon, Codex Sol 6.2 and Grok 4.7 why a repo prints "today 0": three delegate calls run as background tasks, the answers come back one by one, and Claude lists where the models agree and where they differ; Grok then builds the fix in the same session, and Claude confirms the new test fails on the old code and all four tests pass](assets/council.gif)
 
-- **Codex Delegate** (this one) — the OpenAI Codex CLI: GPT-6.2 Sol, GPT-6.2 Astra and the other Codex models
+- **Codex Delegate** (this one) — the OpenAI Codex CLI: GPT-6.3 Astra, GPT-6.2 Sol and the other Codex models
 - [Grok Delegate](https://github.com/andreilungeanu/grok-delegate-mcp) — the Grok Build CLI: Grok 4.7, Composer 2.5
 - [Antigravity Delegate](https://github.com/andreilungeanu/agy-delegate-mcp) — Google Antigravity's CLI: Gemini 4 Neon, Carbon and Hydrogen
 
@@ -235,7 +236,7 @@ This is the v1 shape, which OpenCode v2 still reads (v2's native form is `mcp.se
   "mcpServers": {
     "codex-delegate": {
       "command": "npx",
-      "args": ["-y", "codex-delegate-mcp"],
+      "args": ["-y", "codex-delegate-mcp@latest"],
       "timeoutSeconds": 21660,
       "tools": { "delegate": { "background": "always" } }
     }
