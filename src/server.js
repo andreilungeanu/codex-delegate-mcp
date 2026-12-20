@@ -360,7 +360,7 @@ export function buildServer({
           args: { ...args, resumeThreadId },
           ctx,
           // The same snapshot the description names, so a model it offers is not read again.
-          execute: (input, options) => executeDelegate(input, { ...options, catalog }),
+          execute: (input, options) => executeDelegate(input, { ...options, catalog, env }),
           operationRegistry,
           ...over,
         });
@@ -417,6 +417,7 @@ export function buildServer({
     async ({ deep, workspace }, ctx) => {
       const out = await doctorRunner({
         deep,
+        env,
         workspace: workspace || process.cwd(),
         getClientInfo: () => clientInfoOf(server, ctx),
       });

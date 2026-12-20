@@ -117,6 +117,21 @@ test("the instructions a host gets name full access only when CODEX_DELEGATE_FUL
   }
 });
 
+test("the environment that picks the instructions is the one delegate and doctor run with", async () => {
+  const env = { CODEX_DELEGATE_FULL_ACCESS: "1" };
+  const seen = [];
+  const executeDelegate = async (_input, options) => (seen.push(options.env), { status: "completed", result: "ok", delegationId: "d", workspace: "/w" });
+  const doctorRunner = async (options) => (seen.push(options.env), {});
+  const { client, close } = await connectEra(undefined, { env, executeDelegate, doctorRunner });
+  try {
+    await client.callTool({ name: "delegate", arguments: { spec: "x", workspace: process.cwd() } });
+    await client.callTool({ name: "doctor", arguments: {} });
+    assert.deepEqual(seen, [env, env]);
+  } finally {
+    await close();
+  }
+});
+
 test("server identifies itself on initialize as its registry listing does", async () => {
   const server = buildServer();
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
