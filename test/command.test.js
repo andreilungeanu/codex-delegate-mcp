@@ -345,18 +345,15 @@ test("build initial agent args", () => {
   assert.ok(args.includes("--json"));
   assert.ok(args.includes("--output-last-message"));
   assert.ok(args.includes("--dangerously-bypass-approvals-and-sandbox"));
-  assert.ok(args.includes("--ignore-user-config"));
   assert.ok(args.includes("--skip-git-repo-check"));
   // The brief goes down stdin, so argv carries only the marker that says so.
   assert.equal(args.at(-1), "-");
   assert.ok(!args.includes("fix it"));
 });
 
-test("every kind asks Codex to reject a config key it does not know", () => {
-  // An unknown flag is a loud clap error, but an unknown `-c` key is not: `--disable`
-  // is `-c features.<name>=false`, so a renamed feature would still parse and quietly
-  // do nothing. --strict-config is what turns that into a refusal, and it has to ride
-  // on every surface because commonFlags is what carries the keys.
+test("every kind loads the user's Codex config and tolerates a key this CLI does not know", () => {
+  // Codex 0.175.0+ refuses an unknown -c key or feature on its own; --strict-config would also fail
+  // every run over a stale key in the user's config.toml.
   const base = { spec: "x", workspace: "/repo", reasoningEffort: "high", fast: true };
   const initial = buildCodexArgs({ ...base, mode: "agent" }, { resultFile: "/tmp/out.txt" });
   const resume = buildCodexArgs(
@@ -368,7 +365,8 @@ test("every kind asks Codex to reject a config key it does not know", () => {
     { resultFile: "/tmp/out.txt" }
   );
   for (const built of [initial, resume, review]) {
-    assert.ok(built.args.includes("--strict-config"), `${built.kind} must pass --strict-config`);
+    assert.ok(!built.args.includes("--ignore-user-config"), `${built.kind} skips the user config`);
+    assert.ok(!built.args.includes("--strict-config"), `${built.kind} refuses an unknown config key`);
   }
 });
 

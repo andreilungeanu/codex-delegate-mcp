@@ -10,10 +10,11 @@ Delegated tasks can create, modify, or delete files anywhere your user account c
 reach the network. `webSearch: false` turns off Codex's web search tool only; the worker's
 shell has network access regardless. Codex's sandbox modes are not used.
 
-Every run passes `--ignore-user-config`, which skips `~/.codex/config.toml` (auth still comes
-from `CODEX_HOME`), and `--disable hooks`. It does not pass `--trust` or `--ignore-rules`. On
-Codex CLI 0.175.0 a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex
-skips the repository's `.codex/config.toml` because the project is untrusted.
+Every run loads `~/.codex/config.toml`, so its plugins, MCP servers, model provider and project
+trust apply; the delegate's `model`, `reasoningEffort`, `webSearch` and `fast: true` override it.
+Every run passes `--disable hooks`, and not `--trust` or `--ignore-rules`. On Codex CLI 0.175.0
+and later a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex loads the
+repository's `.codex/config.toml` only when that config trusts the project.
 
 Treat every `delegate` call like handing an engineer a shell on your machine.
 Your MCP host (Claude Code, etc.) is the orchestrator: it should scope the brief, then review

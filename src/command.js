@@ -161,12 +161,7 @@ function commonFlags(request, resultFile, outputSchemaFile) {
     "--json",
     "--output-last-message",
     resultFile,
-    // Without it the user's ~/.codex config is merged in and can change model, effort or anything else
-    // the caller set.
-    "--ignore-user-config",
-    // Without it an unknown `-c` key is accepted in silence. Flags and `--disable` already refuse unknown
-    // names, and `--ignore-user-config` loads no toml to check.
-    "--strict-config",
+    // The user's ~/.codex/config.toml applies, with its plugins and MCP servers; what follows overrides it.
     "--disable",
     "hooks",
     "--dangerously-bypass-approvals-and-sandbox",
