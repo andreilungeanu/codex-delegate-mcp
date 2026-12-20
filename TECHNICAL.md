@@ -2,7 +2,7 @@
 
 ## Architecture
 
-This package is an MCP stdio server that delegates coding work to `codex exec`. The MCP host supplies a validated tool request; the server constructs and runs one Codex CLI invocation, reduces its JSONL stream to progress and result metadata, and returns the completed result to the host. A 2026-07-28 host that lists the MCP Tasks extension (`io.modelcontextprotocol/tasks`) on a `delegate` call gets a task once Codex starts its thread, and the result through `tasks/get`. Every command Codex runs is auto-approved, in every mode, so any mode can write anywhere the user account can reach.
+This package is an MCP stdio server that delegates coding work to `codex exec`. The MCP host supplies a validated tool request; the server constructs and runs one Codex CLI invocation, reduces its JSONL stream to progress and result metadata, and returns the completed result to the host. A 2026-07-28 host that lists the MCP Tasks extension (`io.modelcontextprotocol/tasks`) on a `delegate` call gets a task once Codex starts its thread, and the result through `tasks/get`. `ask`, `plan` and `review` run in Codex's read-only sandbox and `agent` under `--approve-for-me`, unless `CODEX_DELEGATE_FULL_ACCESS` auto-approves every command; [SECURITY.md](SECURITY.md) has the detail.
 
 ## `delegate` tool
 
@@ -49,8 +49,8 @@ neither, it cancels everything active.
 Codex runs connected. `webSearch: true` is the default, which sets `web_search="live"` in every
 mode.
 
-`webSearch: false` sets `web_search="disabled"` and nothing else; the worker's shell keeps
-network access.
+`webSearch: false` sets `web_search="disabled"` and nothing else; the shell's network follows the
+mode, as [SECURITY.md](SECURITY.md) describes.
 
 ## Timeouts
 
@@ -83,6 +83,7 @@ All optional.
 | `CODEX_DELEGATE_COMMAND` | auto | Absolute path to a Codex binary, or on Windows an npm or pnpm `.cmd` shim. Used as given: a path that is missing or fails `--version` is an error. |
 | `CODEX_DELEGATE_STARTUP_MS` | `60000` | Spawn to first JSONL event. |
 | `CODEX_DELEGATE_HARD_CAP_MS` | `21600000` | Whole run; a per-call `timeoutMs` overrides it. |
+| `CODEX_DELEGATE_FULL_ACCESS` | unset | `1` or `true` runs every mode with `--dangerously-bypass-approvals-and-sandbox` instead of its sandbox and reviewer. |
 
 A non-positive or malformed `_MS` value falls back to the default.
 

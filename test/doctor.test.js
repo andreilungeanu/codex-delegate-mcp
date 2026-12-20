@@ -171,7 +171,7 @@ test("doctor leaves out a resolved CLI's notes, and reports the recursion guard 
   const out = await runDoctor(
     options({
       resolve: () => ({ ...resolved, warnings: ["Preferring the standalone Codex binary on Windows."] }),
-      env: { CODEX_DELEGATE_DEPTH: "1", CODEX_DELEGATE_STARTUP_MS: "90000", UNRELATED: "x" },
+      env: { CODEX_DELEGATE_DEPTH: "1", CODEX_DELEGATE_STARTUP_MS: "90000", CODEX_DELEGATE_FULL_ACCESS: "1", UNRELATED: "x" },
     })
   );
 
@@ -179,7 +179,7 @@ test("doctor leaves out a resolved CLI's notes, and reports the recursion guard 
   assert.equal("notes" in out.agent, false);
   assert.deepEqual(out.warnings, []);
   assert.deepEqual(out.recursionGuard, { depth: "1" });
-  assert.deepEqual(out.env, { CODEX_DELEGATE_STARTUP_MS: "90000" });
+  assert.deepEqual(out.env, { CODEX_DELEGATE_STARTUP_MS: "90000", CODEX_DELEGATE_FULL_ACCESS: "1" });
 
   const quiet = await runDoctor(options());
   assert.equal("recursionGuard" in quiet, false);

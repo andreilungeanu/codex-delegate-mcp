@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   buildCodexArgs,
+  isFullAccess,
   validateDelegateInput,
   PLAN_SCHEMA,
   planSchema,
@@ -137,7 +138,7 @@ export async function executeDelegate(rawArgs, options = {}) {
         await writeFile(outputSchemaFile, JSON.stringify(PLAN_SCHEMA), "utf8");
       }
 
-      const built = buildCodexArgs(request, { resultFile, outputSchemaFile });
+      const built = buildCodexArgs(request, { resultFile, outputSchemaFile, fullAccess: isFullAccess(env) });
 
       return await runProcess({
         command: codex.command,

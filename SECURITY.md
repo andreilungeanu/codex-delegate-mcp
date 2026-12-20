@@ -2,16 +2,27 @@
 
 ## What this plugin does
 
-`codex-delegate-mcp` spawns the **OpenAI Codex CLI** (`codex exec`) in your workspace and
-**auto-approves every command it runs** (`--dangerously-bypass-approvals-and-sandbox`), in
-every mode — `agent`, `plan`, `ask` and `review`.
+`codex-delegate-mcp` spawns the **OpenAI Codex CLI** (`codex exec`) in your workspace. What a run
+may do depends on its mode:
 
-Delegated tasks can create, modify, or delete files anywhere your user account can reach, and
-reach the network. `webSearch: false` turns off Codex's web search tool only; the worker's
-shell has network access regardless. Codex's sandbox modes are not used.
+- `ask`, `plan` and `review` run in Codex's **read-only sandbox** (`--sandbox read-only` with
+  `approval_policy="never"`): the shell reads files, cannot write them or reach the network, and
+  a request to step outside the sandbox is refused.
+- `agent` runs with **`--approve-for-me`**: it writes inside `workspace` without review, and Codex's
+  auto-reviewer approves or refuses each write outside it, each network call, and each command
+  Codex's rules hold for review. The reviewer is a model and can approve an action it should refuse.
+
+`CODEX_DELEGATE_FULL_ACCESS=1` runs every mode with `--dangerously-bypass-approvals-and-sandbox`
+instead: **every command is auto-approved**, and a delegated task can create, modify, or delete
+files anywhere your user account can reach, and reach the network. It is for a machine or provider
+where Codex's sandbox or reviewer cannot run, such as Windows' unelevated sandbox.
+
+The sandbox covers the commands and edits Codex makes. MCP servers from `~/.codex/config.toml` run
+outside it, and `webSearch` controls Codex's web search tool only.
 
 Every run loads `~/.codex/config.toml`, so its plugins, MCP servers, model provider and project
-trust apply; the delegate's `model`, `reasoningEffort`, `webSearch` and `fast: true` override it.
+trust apply; the mode's sandbox and approval flags and the delegate's `model`, `reasoningEffort`,
+`webSearch` and `fast: true` override it.
 Every run passes `--disable hooks`, and not `--trust` or `--ignore-rules`. On Codex CLI 0.175.0
 and later a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex loads the
 repository's `.codex/config.toml` only when that config trusts the project.
@@ -25,7 +36,8 @@ misses anything outside the repository, so neither is a complete record.
 ## Running several at once
 
 Delegations run concurrently. Give them **disjoint workspaces** — necessary, though not
-sufficient, since `workspace` is the worker's working directory and a run can reach outside it.
+sufficient, since an `agent` run writes outside its workspace once the reviewer approves, and any
+run can with full access.
 Two agents writing one tree overwrite each other, and the git diff cannot say which did what, so
 the time to separate them is when you write the briefs.
 
@@ -44,15 +56,14 @@ travels in the command line. Keep secrets out of a review brief.
 
 - Point `workspace` at the smallest directory that holds the task's files — never `$HOME`, a
   filesystem root, or a directory created for the call. With no such directory, use the project
-  root. A narrower directory does not limit what the run can reach, and Codex cannot do the work
-  from a directory that lacks the task's files.
+  root. `agent` writes inside it without review, and Codex cannot do the work from a directory
+  that lacks the task's files.
 - Review `filesReportedByEditTools` and the git diff before committing.
-- Do not rely on `mode: "plan"` or `mode: "ask"` to prevent writes. Every mode can write: `ask`
-  sends the brief unchanged, and `plan` adds an output schema for the reply.
-- Codex runs **connected**, and `webSearch: false` does not change that — it turns off web search
-  only. The worker's shell keeps network access in every configuration. An agent that can both
-  read your repo and reach the network is what turns a prompt injection into an exfiltration, so
-  do not point a delegation at content you did not write.
+- `ask`, `plan` and `review` keep Codex's shell and edit tools from writing. An MCP server from
+  your Codex config can still write, and full access lifts the sandbox from every mode.
+- Codex runs **connected**: web search, MCP servers, and in `agent` any network call the reviewer
+  approves. An agent that can both read your repo and reach the network is what turns a prompt
+  injection into an exfiltration, so do not point a delegation at content you did not write.
 - Run verification (tests, lint) after delegation — the delegate skill asks the host to do this.
 
 ## Reporting vulnerabilities

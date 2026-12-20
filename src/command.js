@@ -46,9 +46,10 @@ export const PLAN_SCHEMA = Object.freeze(planJsonSchema);
  *   resultFile?: string,
  *   outputSchemaFile?: string | null,
  *   platform?: string,
+ *   fullAccess?: boolean,
  * }} [options]
  */
-export function buildCodexArgs(request, { resultFile, outputSchemaFile, platform = process.platform } = {}) {
+export function buildCodexArgs(request, { resultFile, outputSchemaFile, platform = process.platform, fullAccess = false } = {}) {
   if (!request || typeof request !== "object") throw new TypeError("request required");
   if (!resultFile || typeof resultFile !== "string") throw new TypeError("resultFile required");
   if (!MODES.includes(request.mode)) throw new Error(`unsupported mode: ${request.mode}`);
@@ -56,15 +57,15 @@ export function buildCodexArgs(request, { resultFile, outputSchemaFile, platform
   let built;
   if (request.mode === "review") {
     if (outputSchemaFile) throw new Error("output schema is not supported in review mode");
-    built = buildReviewArgs(request, { resultFile, platform });
+    built = buildReviewArgs(request, { resultFile, platform, fullAccess });
   } else if (request.mode === "ask" && outputSchemaFile) {
     throw new Error("output schema is not supported in ask mode");
   } else if (request.mode === "plan" && !outputSchemaFile) {
     throw new Error("plan mode requires outputSchemaFile");
   } else if (request.resumeThreadId) {
-    built = buildResumeArgs(request, { resultFile, outputSchemaFile });
+    built = buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess });
   } else {
-    built = buildInitialArgs(request, { resultFile, outputSchemaFile });
+    built = buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess });
   }
   return built;
 }
@@ -108,9 +109,10 @@ function assertReviewArgvLength(args) {
   );
 }
 
-function buildInitialArgs(request, { resultFile, outputSchemaFile }) {
+function buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess }) {
   const args = [
     "exec",
+    ...permissionFlags(request.mode, fullAccess),
     ...commonFlags(request, resultFile, outputSchemaFile),
     "--cd",
     request.workspace,
@@ -122,11 +124,12 @@ function buildInitialArgs(request, { resultFile, outputSchemaFile }) {
   return { kind: "initial", args, stdin: request.spec };
 }
 
-function buildResumeArgs(request, { resultFile, outputSchemaFile }) {
+function buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess }) {
   // `codex exec resume` has no --cd: CLI 0.172.0+ runs the turn in the thread's saved
   // directory, earlier CLIs in the child's cwd, which delegate.js sets to request.workspace.
   const args = [
     "exec",
+    ...permissionFlags(request.mode, fullAccess),
     "resume",
     ...commonFlags(request, resultFile, outputSchemaFile),
     "--skip-git-repo-check",
@@ -138,10 +141,11 @@ function buildResumeArgs(request, { resultFile, outputSchemaFile }) {
   return { kind: "resume", args, stdin: request.spec };
 }
 
-function buildReviewArgs(request, { resultFile, platform }) {
+function buildReviewArgs(request, { resultFile, platform, fullAccess }) {
   if (!request.reviewTarget) throw new Error("reviewTarget required in review mode");
   const args = [
     "exec",
+    ...permissionFlags(request.mode, fullAccess),
     "review",
     ...commonFlags(request, resultFile, null),
     "-c",
@@ -155,6 +159,23 @@ function buildReviewArgs(request, { resultFile, platform }) {
   return { kind: "review", args, stdin: null };
 }
 
+/** CODEX_DELEGATE_FULL_ACCESS, set to `1` or `true`, runs every mode with the sandbox and reviewer off. */
+export function isFullAccess(env) {
+  return /^(1|true)$/i.test(String(env?.CODEX_DELEGATE_FULL_ACCESS ?? "").trim());
+}
+
+/**
+ * What a run may do without review, by mode. `codex exec` takes these before `resume` and `review`, not after.
+ * Full access is for a machine or provider where Codex's sandbox or reviewer cannot run.
+ */
+function permissionFlags(mode, fullAccess) {
+  if (fullAccess) return ["--dangerously-bypass-approvals-and-sandbox"];
+  // Workspace writes run; the auto-reviewer passes or refuses what leaves the workspace or reaches the network.
+  if (mode === "agent") return ["--approve-for-me"];
+  // `never`, not the reviewer: a reviewer can approve an escalated write.
+  return ["--sandbox", "read-only", "-c", 'approval_policy="never"'];
+}
+
 function commonFlags(request, resultFile, outputSchemaFile) {
   // Drives Codex's `web_search` and nothing else.
   const webSearch = request.webSearch !== false;
@@ -165,7 +186,6 @@ function commonFlags(request, resultFile, outputSchemaFile) {
     // The user's ~/.codex/config.toml applies, with its plugins and MCP servers; what follows overrides it.
     "--disable",
     "hooks",
-    "--dangerously-bypass-approvals-and-sandbox",
     "-c",
     `web_search=${tomlString(webSearch ? "live" : "disabled")}`,
   ];

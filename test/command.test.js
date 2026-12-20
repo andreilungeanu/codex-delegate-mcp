@@ -12,8 +12,12 @@ import {
   DEFAULT_REASONING_EFFORT,
 } from "../src/command.js";
 
-function assertApprovalsBypassed(built) {
-  assert.ok(built.args.includes("--dangerously-bypass-approvals-and-sandbox"));
+const APPROVE_FOR_ME = ["--approve-for-me"];
+const READ_ONLY = ["--sandbox", "read-only", "-c", 'approval_policy="never"'];
+
+function assertPermissions(built, flags) {
+  assert.deepEqual(built.args.slice(0, 1 + flags.length), ["exec", ...flags]);
+  assert.ok(!built.args.includes("--dangerously-bypass-approvals-and-sandbox"));
 }
 
 test("validateDelegateInput resolves workspace and fills the rest", () => {
@@ -264,7 +268,7 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { resultFile: "/tmp/out.txt" }
   );
   assert.equal(agent.kind, "initial");
-  assertApprovalsBypassed(agent);
+  assertPermissions(agent, APPROVE_FOR_ME);
   assert.ok(!agent.args.includes("--output-schema"));
   assert.ok(!agent.args.includes("review"));
   assert.ok(!agent.args.includes("resume"));
@@ -274,7 +278,7 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { resultFile: "/tmp/out.txt", outputSchemaFile: "/tmp/schema.json" }
   );
   assert.equal(plan.kind, "initial");
-  assertApprovalsBypassed(plan);
+  assertPermissions(plan, READ_ONLY);
   assert.ok(plan.args.includes("--output-schema"));
   assert.ok(plan.args.includes("/tmp/schema.json"));
   assert.ok(!plan.args.includes("review"));
@@ -284,7 +288,7 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { resultFile: "/tmp/out.txt" }
   );
   assert.equal(ask.kind, "initial");
-  assertApprovalsBypassed(ask);
+  assertPermissions(ask, READ_ONLY);
   assert.ok(!ask.args.includes("--output-schema"));
   assert.ok(!ask.args.includes("review"));
 
@@ -299,7 +303,7 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { resultFile: "/tmp/out.txt" }
   );
   assert.equal(review.kind, "review");
-  assertApprovalsBypassed(review);
+  assertPermissions(review, READ_ONLY);
   assert.ok(review.args.includes("review"));
   assert.ok(review.args.includes("--uncommitted"));
   assert.ok(!review.args.includes("--output-schema"));
@@ -325,9 +329,29 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { resultFile: "/tmp/out.txt" }
   );
   assert.equal(resume.kind, "resume");
-  assertApprovalsBypassed(resume);
+  assertPermissions(resume, APPROVE_FOR_ME);
   assert.ok(resume.args.includes("resume"));
   assert.ok(resume.args.includes("tid-resume"));
+
+  const askResume = buildCodexArgs(
+    { spec: "and?", mode: "ask", workspace: "/repo", resumeThreadId: "tid-resume", webSearch: false },
+    { resultFile: "/tmp/out.txt" }
+  );
+  assertPermissions(askResume, READ_ONLY);
+});
+
+test("full access bypasses the sandbox and reviewer in every mode, ahead of any subcommand", () => {
+  const base = { spec: "x", workspace: "/repo", webSearch: false };
+  const built = [
+    buildCodexArgs({ ...base, mode: "agent" }, { resultFile: "/tmp/o.txt", fullAccess: true }),
+    buildCodexArgs({ ...base, mode: "ask", resumeThreadId: "tid" }, { resultFile: "/tmp/o.txt", fullAccess: true }),
+    buildCodexArgs({ ...base, mode: "plan" }, { resultFile: "/tmp/o.txt", outputSchemaFile: "/tmp/s.json", fullAccess: true }),
+    buildCodexArgs({ ...base, mode: "review", reviewTarget: { kind: "uncommitted" } }, { resultFile: "/tmp/o.txt", fullAccess: true }),
+  ];
+  for (const { kind, args } of built) {
+    assert.deepEqual(args.slice(0, 2), ["exec", "--dangerously-bypass-approvals-and-sandbox"], kind);
+    assert.ok(!args.includes("--approve-for-me") && !args.includes("--sandbox"), kind);
+  }
 });
 
 test("build initial agent args", () => {
@@ -344,7 +368,7 @@ test("build initial agent args", () => {
   assert.ok(args.includes("exec"));
   assert.ok(args.includes("--json"));
   assert.ok(args.includes("--output-last-message"));
-  assert.ok(args.includes("--dangerously-bypass-approvals-and-sandbox"));
+  assert.ok(args.includes("--approve-for-me"));
   assert.ok(args.includes("--skip-git-repo-check"));
   // The brief goes down stdin, so argv carries only the marker that says so.
   assert.equal(args.at(-1), "-");

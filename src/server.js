@@ -14,6 +14,7 @@ import {
   DEFAULT_MODEL,
   DEFAULT_REASONING_EFFORT,
   MODES,
+  isFullAccess,
 } from "./command.js";
 import { executeDelegate as executeDelegateDefault } from "./delegate.js";
 import { runDoctor as runDoctorDefault } from "./doctor.js";
@@ -48,7 +49,8 @@ if (nodeMajor < 20) {
 // Shared by every server the factory builds, so a task outlives the request that started it.
 const taskStore = createTaskStore();
 
-export const SERVER_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool. Auto-approved in every mode: agent/plan/ask/review reach any file the user account can, and the network. Review git status and the diff after every run.`;
+export const SERVER_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool. ask, plan and review run read-only, their shell offline. agent writes inside workspace freely; Codex's auto-reviewer approves or refuses anything beyond it, network included. Review git status and the diff after every run.`;
+export const FULL_ACCESS_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool. Auto-approved in every mode (CODEX_DELEGATE_FULL_ACCESS): agent/plan/ask/review reach any file the user account can, and the network. Review git status and the diff after every run.`;
 
 const reviewTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("uncommitted") }).strict(),
@@ -258,6 +260,7 @@ function describeEffortField(catalog) {
  *   catalog?: any[] | null,
  *   era?: "legacy" | "modern",
  *   tasks?: ReturnType<typeof createTaskStore>,
+ *   env?: NodeJS.ProcessEnv,
  * }} [options]
  */
 export function buildServer({
@@ -267,11 +270,12 @@ export function buildServer({
   catalog = null,
   era,
   tasks = taskStore,
+  env = process.env,
 } = {}) {
   // Tasks only on a 2026-07-28 instance: the SDK also lifts envelope keys off 2025-era requests.
   const servesTasks = era === "modern";
   const server = new McpServer(SERVER_INFO, {
-    instructions: SERVER_INSTRUCTIONS,
+    instructions: isFullAccess(env) ? FULL_ACCESS_INSTRUCTIONS : SERVER_INSTRUCTIONS,
     capabilities: {
       // The tool list never changes, and the SDK advertises listChanged unless told otherwise.
       tools: { listChanged: false },
@@ -302,7 +306,7 @@ export function buildServer({
         workspace: z
           .string()
           .describe(
-            "Codex's working directory, not a limit. Smallest directory holding the task's files; with no such directory the project root is the floor. Must already exist; never create one for the call."
+            "Codex's working directory, where agent writes without review. Smallest directory holding the task's files; with no such directory the project root is the floor. Must already exist; never create one for the call."
           ),
         resumeThreadId: z
           .string()

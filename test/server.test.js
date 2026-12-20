@@ -19,6 +19,7 @@ import {
   runDelegateTool,
   runCancelTool,
   SERVER_INSTRUCTIONS,
+  FULL_ACCESS_INSTRUCTIONS,
   readStartupCatalog,
 } from "../src/server.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
@@ -104,6 +105,17 @@ for (const [era, versionNegotiation] of ERAS) {
     }
   });
 }
+
+test("the instructions a host gets name full access only when CODEX_DELEGATE_FULL_ACCESS turns it on", async () => {
+  for (const [env, expected] of [[{}, SERVER_INSTRUCTIONS], [{ CODEX_DELEGATE_FULL_ACCESS: "1" }, FULL_ACCESS_INSTRUCTIONS]]) {
+    const { client, close } = await connectEra(undefined, { env });
+    try {
+      assert.equal(client.getInstructions(), expected);
+    } finally {
+      await close();
+    }
+  }
+});
 
 test("server identifies itself on initialize as its registry listing does", async () => {
   const server = buildServer();

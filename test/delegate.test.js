@@ -141,7 +141,7 @@ test("a resolved launcher script comes before the Codex args, in the run and the
       }
     );
     assert.equal(result.status, "completed", JSON.stringify(result));
-    assert.deepEqual(JSON.parse(result.result), ["exec", "--json"]);
+    assert.deepEqual(JSON.parse(result.result), ["exec", "--sandbox"]);
     assert.equal(catalogProbe.command, process.execPath);
     assert.deepEqual(catalogProbe.commandArgs, [script]);
   } finally {
@@ -418,6 +418,22 @@ test("a resume that names no model or level sends neither, so Codex keeps the th
   await run({ spec: "continue", resumeThreadId: "thread-existing", workspace: process.cwd(), model: "gpt-6-sol", reasoningEffort: "low" });
   assert.equal(sent[1][sent[1].indexOf("--model") + 1], "gpt-6-sol");
   assert.ok(sent[1].includes('model_reasoning_effort="low"'));
+});
+
+test("CODEX_DELEGATE_FULL_ACCESS=1 or true runs with the sandbox and reviewer off, and anything else keeps them", async () => {
+  const flagsFor = async (value) => {
+    let sent;
+    const options = delegateOptions("thread-a");
+    const runProcess = options.runProcess;
+    await executeDelegate(
+      { spec: "x", workspace: process.cwd() },
+      { ...options, env: value === undefined ? {} : { CODEX_DELEGATE_FULL_ACCESS: value }, runProcess: (opts) => ((sent = opts.args), runProcess(opts)) }
+    );
+    return sent[1];
+  };
+  assert.equal(await flagsFor("1"), "--dangerously-bypass-approvals-and-sandbox");
+  assert.equal(await flagsFor(" TRUE "), "--dangerously-bypass-approvals-and-sandbox");
+  for (const value of [undefined, "", "0", "false", "yes"]) assert.equal(await flagsFor(value), "--approve-for-me", String(value));
 });
 
 test("executeDelegate reports resumed:false, and nothing more, when a resume starts a new thread", async () => {

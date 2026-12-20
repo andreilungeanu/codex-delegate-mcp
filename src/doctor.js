@@ -12,7 +12,7 @@ import { readPackageVersion } from "./version.js";
 const execFileAsync = promisify(execFile);
 
 /** Reported when set: each changes how a delegation runs. CODEX_DELEGATE_DEPTH is recursionGuard. */
-const ENV_KNOBS = ["CODEX_DELEGATE_COMMAND", "CODEX_DELEGATE_STARTUP_MS", "CODEX_DELEGATE_HARD_CAP_MS"];
+const ENV_KNOBS = ["CODEX_DELEGATE_COMMAND", "CODEX_DELEGATE_STARTUP_MS", "CODEX_DELEGATE_HARD_CAP_MS", "CODEX_DELEGATE_FULL_ACCESS"];
 
 const PROBE_TIMEOUT_MS = 8000;
 
