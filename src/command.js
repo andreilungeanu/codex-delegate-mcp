@@ -170,9 +170,15 @@ export function isFullAccess(env) {
  */
 function permissionFlags(mode, fullAccess) {
   if (fullAccess) return ["--dangerously-bypass-approvals-and-sandbox"];
-  // What --approve-for-me sets, with the sandbox as --sandbox: a `default_permissions` profile in config.toml
-  // outranks a -c sandbox_mode and would switch the sandbox off.
-  if (mode === "agent") return ["--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"'];
+  if (mode === "agent") {
+    return [
+      // What --approve-for-me sets, with the sandbox as --sandbox: a `default_permissions` profile in config.toml
+      // outranks a -c sandbox_mode and would switch the sandbox off.
+      "--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"',
+      // With network off, Linux's seccomp filter also fails Node's execSync and spawnSync (openai/codex#64509).
+      "-c", "sandbox_workspace_write.network_access=true",
+    ];
+  }
   // `never`, not the reviewer: a reviewer can approve an escalated write.
   return ["--sandbox", "read-only", "-c", 'approval_policy="never"'];
 }

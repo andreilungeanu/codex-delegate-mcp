@@ -49,7 +49,7 @@ if (nodeMajor < 20) {
 // Shared by every server the factory builds, so a task outlives the request that started it.
 const taskStore = createTaskStore();
 
-export const SERVER_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool. ask, plan and review run Codex's shell and edits read-only and offline. agent writes inside workspace freely; Codex's auto-reviewer approves or refuses each command or edit beyond it, network included. MCP servers from the user's Codex config run outside the sandbox. Review git status and the diff after every run.`;
+export const SERVER_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool. ask, plan and review run Codex's shell and edits read-only and offline. agent writes inside workspace and reaches the network freely; Codex's auto-reviewer approves or refuses each command or edit beyond the workspace. MCP servers from the user's Codex config run outside the sandbox. Review git status and the diff after every run.`;
 export const FULL_ACCESS_INSTRUCTIONS = `Ask Codex or hand it coding work via the delegate tool. Auto-approved in every mode (CODEX_DELEGATE_FULL_ACCESS): agent/plan/ask/review reach any file the user account can, and the network. Review git status and the diff after every run.`;
 
 const reviewTargetSchema = z.discriminatedUnion("kind", [

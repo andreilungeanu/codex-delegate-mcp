@@ -2,7 +2,7 @@
 
 ## Architecture
 
-This package is an MCP stdio server that delegates coding work to `codex exec`. The MCP host supplies a validated tool request; the server constructs and runs one Codex CLI invocation, reduces its JSONL stream to progress and result metadata, and returns the completed result to the host. A 2026-07-28 host that lists the MCP Tasks extension (`io.modelcontextprotocol/tasks`) on a `delegate` call gets a task once Codex starts its thread, and the result through `tasks/get`. `ask`, `plan` and `review` run in Codex's read-only sandbox and `agent` in its workspace-write sandbox with Codex's auto-reviewer, unless `CODEX_DELEGATE_FULL_ACCESS` auto-approves every command; [SECURITY.md](SECURITY.md) has the detail.
+This package is an MCP stdio server that delegates coding work to `codex exec`. The MCP host supplies a validated tool request; the server constructs and runs one Codex CLI invocation, reduces its JSONL stream to progress and result metadata, and returns the completed result to the host. A 2026-07-28 host that lists the MCP Tasks extension (`io.modelcontextprotocol/tasks`) on a `delegate` call gets a task once Codex starts its thread, and the result through `tasks/get`. `ask`, `plan` and `review` run in Codex's read-only sandbox and `agent` in its workspace-write sandbox with network on and Codex's auto-reviewer, unless `CODEX_DELEGATE_FULL_ACCESS` auto-approves every command; [SECURITY.md](SECURITY.md) has the detail.
 
 ## `delegate` tool
 

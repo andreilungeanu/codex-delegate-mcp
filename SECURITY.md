@@ -8,11 +8,14 @@ may do depends on its mode:
 - `ask`, `plan` and `review` run in Codex's **read-only sandbox** (`--sandbox read-only` with
   `approval_policy="never"`): the shell reads files, cannot write them or reach the network, and
   a request to step outside the sandbox is refused.
-- `agent` runs in Codex's **workspace-write sandbox with its auto-reviewer** (`--sandbox
-  workspace-write`, `approval_policy="on-request"`, `approvals_reviewer="auto_review"`, the settings
-  `--approve-for-me` makes): it writes inside `workspace` without review, and the auto-reviewer
-  approves or refuses each write outside it, each network call, and each command Codex's rules hold
-  for review. The reviewer is a model and can approve an action it should refuse.
+- `agent` runs in Codex's **workspace-write sandbox with network on and its auto-reviewer**
+  (`--sandbox workspace-write`, `sandbox_workspace_write.network_access=true`,
+  `approval_policy="on-request"`, `approvals_reviewer="auto_review"`): it writes inside `workspace`
+  and reaches the network without review, and the auto-reviewer approves or refuses each write
+  outside it and each command Codex's rules hold for review. The reviewer is a model and can approve
+  an action it should refuse. Windows' elevated sandbox fails HTTPS from curl, `Invoke-WebRequest`
+  and git; Codex may retry such a call through the reviewer, and `windows.sandbox = "mxc"` in
+  `config.toml` runs them inside the sandbox.
 
 `CODEX_DELEGATE_FULL_ACCESS=1` runs every mode with `--dangerously-bypass-approvals-and-sandbox`
 instead: **every command is auto-approved**, and a delegated task can create, modify, or delete
@@ -25,8 +28,7 @@ outside it, and `webSearch` controls Codex's web search tool only.
 Every run loads `~/.codex/config.toml`, so its plugins, MCP servers, model provider and project
 trust apply; the mode's sandbox and approval flags, and the `model`, `reasoningEffort`, `webSearch`
 and `fast: true` a call sends, override it. A `default_permissions` profile there does not loosen a
-mode's sandbox. `network_access = true` under `[sandbox_workspace_write]` does apply: `agent`'s
-shell then reaches the network without review.
+mode's sandbox.
 Every run passes `--disable hooks`, and not `--trust` or `--ignore-rules`. On Codex CLI 0.175.0
 and later a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex loads the
 repository's `.codex/config.toml` only when that config trusts the project.
@@ -65,9 +67,9 @@ travels in the command line. Keep secrets out of a review brief.
 - Review `filesReportedByEditTools` and the git diff before committing.
 - `ask`, `plan` and `review` keep Codex's shell and edit tools from writing. An MCP server from
   your Codex config can still write, and full access lifts the sandbox from every mode.
-- Codex runs **connected**: web search, MCP servers, and in `agent` any network call the reviewer
-  approves. An agent that can both read your repo and reach the network is what turns a prompt
-  injection into an exfiltration, so do not point a delegation at content you did not write.
+- Codex runs **connected**: web search, MCP servers, and `agent`'s shell. An agent that can both
+  read your repo and reach the network is what turns a prompt injection into an exfiltration, so
+  do not point a delegation at content you did not write.
 - Run verification (tests, lint) after delegation — the delegate skill asks the host to do this.
 
 ## Reporting vulnerabilities

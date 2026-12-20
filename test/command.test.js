@@ -12,7 +12,10 @@ import {
   DEFAULT_REASONING_EFFORT,
 } from "../src/command.js";
 
-const WORKSPACE_REVIEWED = ["--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"'];
+const WORKSPACE_REVIEWED = [
+  "--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"',
+  "-c", "sandbox_workspace_write.network_access=true",
+];
 const READ_ONLY = ["--sandbox", "read-only", "-c", 'approval_policy="never"'];
 
 function assertPermissions(built, flags) {
@@ -289,6 +292,7 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
   );
   assert.equal(ask.kind, "initial");
   assertPermissions(ask, READ_ONLY);
+  assert.ok(!ask.args.some((a) => a.includes("network_access")), "ask stays offline");
   assert.ok(!ask.args.includes("--output-schema"));
   assert.ok(!ask.args.includes("review"));
 
