@@ -539,6 +539,21 @@ test("resumed CLI totals retain their thread scope in the process result", async
   }
 });
 
+test("a run that continues a goal sums its turns into the thread total", async () => {
+  // Codex 0.178.0+: the first turn reports the thread total so far, each goal turn after it only its own.
+  const out = await runEvents([
+    { type: "thread.started", thread_id: "goal-thread" },
+    { type: "turn.started" },
+    { type: "turn.completed", usage: { input_tokens: 56609, cached_input_tokens: 40000, output_tokens: 996 } },
+    { type: "turn.started" },
+    { type: "turn.completed", usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } },
+    { type: "turn.started" },
+    { type: "turn.completed", usage: { input_tokens: 12602, cached_input_tokens: 11000, output_tokens: 52 } },
+  ]);
+  assert.equal(out.status, "completed");
+  assert.deepEqual(out.usage, { scope: "thread", inputTokens: 69211, cachedInputTokens: 51000, outputTokens: 1048 });
+});
+
 test("describeNonSuccessfulItem names the tool, its status and its exit code", () => {
   assert.equal(
     describeNonSuccessfulItem({

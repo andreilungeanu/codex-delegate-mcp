@@ -360,7 +360,7 @@ function createEventReducer({ emit, onThreadId }) {
       emit("turn started");
     } else if (event?.type === "turn.completed") {
       state.turnStatus = "completed";
-      state.usage = readUsage(event.usage) ?? state.usage;
+      state.usage = addUsage(state.usage, readUsage(event.usage));
       emit("turn completed");
     } else if (event?.type === "turn.failed") {
       state.turnStatus = "failed";
@@ -490,7 +490,7 @@ function buildRunWarnings({
   return warnings;
 }
 
-/** Codex reports cumulative thread totals, including earlier turns on a resume. */
+/** A run's first turn reports the thread's total, earlier turns on a resume included. */
 export function readUsage(raw) {
   if (!raw || typeof raw !== "object") return null;
   const pick = (key) => (Number.isFinite(raw[key]) ? raw[key] : undefined);
@@ -507,6 +507,17 @@ export function readUsage(raw) {
   // tokens. A field that is present and always meaningless is worse than absent.
   if (kept.every(([, v]) => v === 0)) return null;
   return { scope: "thread", ...Object.fromEntries(kept) };
+}
+
+/** Codex 0.178.0+ keeps one run going across goal turns, each after the first reporting only its own counts. */
+function addUsage(total, turn) {
+  if (!turn) return total;
+  if (!total) return turn;
+  const sum = { ...total };
+  for (const [key, value] of Object.entries(turn)) {
+    if (key !== "scope") sum[key] = (sum[key] ?? 0) + value;
+  }
+  return sum;
 }
 
 // Codex reports a multi-line script verbatim, and a warning or a result field is read as one line.
