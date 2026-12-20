@@ -234,6 +234,14 @@ test("exec's help is checked for the permission flags the configured access pass
   ]);
 });
 
+test("a help surface that lists a longer flag does not pass for the one delegation passes", async () => {
+  const out = await runDoctor(
+    options({ deep: true, execFileImpl: async () => ({ stdout: "--json-schema --output-last-message --approve-for-me --sandbox-mode", stderr: "" }) })
+  );
+  assert.ok(out.warnings.includes("`codex exec --help` does not list --sandbox, which delegation passes."), JSON.stringify(out.warnings));
+  assert.ok(out.warnings.includes("`codex exec --help` does not list --json, which delegation passes."), JSON.stringify(out.warnings));
+});
+
 test("doctor runs login, help and catalog probes through a resolved launcher script", async () => {
   const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

@@ -232,7 +232,8 @@ async function checkHelpSurfaces(agent, execFileImpl, warnings, fullAccess) {
       continue;
     }
     for (const flag of ["--json", "--output-last-message", ...(surface === "exec" ? permissions : [])]) {
-      if (!help.includes(flag)) warnings.push(`\`codex ${surface} --help\` does not list ${flag}, which delegation passes.`);
+      // Whole flag only: `--sandbox` must not pass on `--sandbox-mode`.
+      if (!new RegExp(`${flag}(?![\\w-])`).test(help)) warnings.push(`\`codex ${surface} --help\` does not list ${flag}, which delegation passes.`);
     }
   }
 }
