@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { statSync } from "node:fs";
 import { promisify } from "node:util";
 import { resolveCodex, parseVersion, compareSemver } from "./resolve-codex.js";
-import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "./command.js";
+import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, isFullAccess } from "./command.js";
 import { readModelCatalog, modelEfforts } from "./model-catalog.js";
 import { readRateLimits, describeUsage } from "./account.js";
 import { isGitRepo } from "./git-preflight.js";
@@ -107,7 +107,7 @@ export async function runDoctor({
 
   if (deep && agent.found) {
     const [, models, rawUsage] = await Promise.all([
-      checkHelpSurfaces(agent, execFileImpl, warnings),
+      checkHelpSurfaces(agent, execFileImpl, warnings, isFullAccess(env)),
       probeModelCatalog(agent, execFileImpl, warnings),
       readUsage({ command: agent.command, commandArgs: agent.commandArgs }),
     ]);
@@ -218,7 +218,9 @@ async function probeLogin(agent, execFileImpl) {
 }
 
 /** The help of each exec surface delegation runs, checked for the flags it passes. Warns only. */
-async function checkHelpSurfaces(agent, execFileImpl, warnings) {
+async function checkHelpSurfaces(agent, execFileImpl, warnings, fullAccess) {
+  // `codex exec` takes the permission flags ahead of `review` and `resume`, so only its help lists them.
+  const permissions = fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--approve-for-me", "--sandbox"];
   for (const surface of ["exec", "exec review", "exec resume"]) {
     let help = "";
     try {
@@ -229,7 +231,7 @@ async function checkHelpSurfaces(agent, execFileImpl, warnings) {
       warnings.push(`\`codex ${surface} --help\` failed (${why}); delegation runs through it.`);
       continue;
     }
-    for (const flag of ["--json", "--output-last-message"]) {
+    for (const flag of ["--json", "--output-last-message", ...(surface === "exec" ? permissions : [])]) {
       if (!help.includes(flag)) warnings.push(`\`codex ${surface} --help\` does not list ${flag}, which delegation passes.`);
     }
   }
