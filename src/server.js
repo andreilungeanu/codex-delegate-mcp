@@ -187,6 +187,8 @@ export async function readStartupCatalog({
   return readCatalog({ command, commandArgs, timeoutMs: STARTUP_CATALOG_MS });
 }
 
+const omitted = (value) => `Omitted, a new thread runs ${value} and a resume keeps the thread's.`;
+
 /**
  * What the CLI lists, default first. With no list to name, the field points at doctor
  * rather than at a list nobody checked.
@@ -306,14 +308,15 @@ export function buildServer({
           .string()
           .optional()
           .describe("Thread to continue, or the task id of a delegate run as an MCP task. Reuse its workspace. Forbidden with review."),
+        // No schema default: it would reach a resume, which keeps the thread's own model and level.
         model: z
           .string()
-          .default(DEFAULT_MODEL)
-          .describe(describeModelField(catalog)),
+          .optional()
+          .describe(`${describeModelField(catalog)} ${omitted(DEFAULT_MODEL)}`),
         reasoningEffort: z
           .string()
-          .default(DEFAULT_REASONING_EFFORT)
-          .describe(describeEffortField(catalog)),
+          .optional()
+          .describe(`${describeEffortField(catalog)} ${omitted(DEFAULT_REASONING_EFFORT)}`),
         fast: z.boolean().default(false).describe("Codex Fast mode; higher credit use."),
         webSearch: z.boolean().default(true).describe("Codex's built-in web search."),
         timeoutMs: z

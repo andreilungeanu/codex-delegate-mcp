@@ -255,9 +255,10 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
     }
   }
 
+  // Left unset on a resume: Codex 0.178.0+ then runs the thread's own model and level.
   let model;
   if (raw.model == null) {
-    model = DEFAULT_MODEL;
+    model = resumeThreadId ? undefined : DEFAULT_MODEL;
   } else {
     const trimmed = String(raw.model).trim();
     if (!trimmed) throw codedError("invalid_model", "model must be a non-empty string when provided");
@@ -265,7 +266,7 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
   }
 
   const reasoningEffort =
-    normalizeOptionalText(raw.reasoningEffort) ?? DEFAULT_REASONING_EFFORT;
+    normalizeOptionalText(raw.reasoningEffort) ?? (resumeThreadId ? undefined : DEFAULT_REASONING_EFFORT);
 
   const fast = raw.fast === true;
 

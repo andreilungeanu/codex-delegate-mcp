@@ -14,8 +14,8 @@ All optional.
 
 | Setting | Default | Notes |
 |---|---|---|
-| `model` | `gpt-6-luna` | Per call. Override only when asked for. |
-| `reasoningEffort` | `xhigh` | Per call. The field lists the levels the installed CLI's catalog advertises; `doctor deep` lists each model's. An unadvertised value is forwarded with a warning; Codex may normalize or reject it. |
+| `model` | `gpt-6-luna`; a resume keeps the thread's | Per call. Override only when asked for. |
+| `reasoningEffort` | `xhigh`; a resume keeps the thread's | Per call. The field lists the levels the installed CLI's catalog advertises; `doctor deep` lists each model's. An unadvertised value is forwarded with a warning; Codex may normalize or reject it. |
 | `webSearch` | `true` | Web search. Does not affect the worker's shell network. See below. |
 | `fast` | `false` | Codex Fast mode (`service_tier=fast`); higher credit use. |
 | `timeoutMs` | `21600000` | Hard cap for the whole run. |

@@ -117,7 +117,9 @@ export async function executeDelegate(rawArgs, options = {}) {
     }
     if (cancelled()) return cancelledBeforeSpawn();
     const commandArgs = codex.commandArgs ?? [];
-    const trusted = await assertKnownModel(request.model, { command: codex.command, commandArgs, readCatalog, catalog });
+    const trusted = request.model
+      ? await assertKnownModel(request.model, { command: codex.command, commandArgs, readCatalog, catalog })
+      : catalog;
     if (cancelled()) return cancelledBeforeSpawn();
     const effortNote = effortWarning(request, trusted);
     if (effortNote) warnings.push(effortNote);
@@ -243,11 +245,12 @@ async function assertKnownModel(model, { command, commandArgs, readCatalog, cata
  * An unlisted level is warned on, never refused: Codex has accepted `none` on luna and sol though their
  * entries did not list it, and lowers `ultra` on a luna model to `max`.
  *
- * @param {{ model: string, reasoningEffort?: string }} request
+ * @param {{ model?: string, reasoningEffort?: string }} request
  * @param {any[] | null | undefined} models
  */
 function effortWarning({ model, reasoningEffort }, models) {
-  if (!reasoningEffort) return null;
+  // A resume that names no model runs the thread's, which only the rollout knows.
+  if (!reasoningEffort || !model) return null;
   const levels = modelEfforts(models, model);
   if (!levels || levels.includes(reasoningEffort)) return null;
   return `reasoningEffort ${reasoningEffort} is not advertised for ${model} (${levels.join(", ")}). Forwarded as given; Codex may normalize or reject it.`;

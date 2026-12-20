@@ -403,6 +403,23 @@ test("executeDelegate reports a resume only when the observed thread matches", a
   assert.equal(result.warnings, undefined);
 });
 
+test("a resume that names no model or level sends neither, so Codex keeps the thread's", async () => {
+  const sent = [];
+  const options = delegateOptions("thread-existing");
+  const runProcess = options.runProcess;
+  const run = (args) =>
+    executeDelegate(args, { ...options, runProcess: (opts) => (sent.push(opts.args), runProcess(opts)) });
+
+  const kept = await run({ spec: "continue", resumeThreadId: "thread-existing", workspace: process.cwd() });
+  assert.equal(kept.status, "completed");
+  assert.ok(!sent[0].includes("--model"), sent[0].join(" "));
+  assert.ok(!sent[0].some((a) => a.startsWith("model_reasoning_effort=")), sent[0].join(" "));
+
+  await run({ spec: "continue", resumeThreadId: "thread-existing", workspace: process.cwd(), model: "gpt-6-sol", reasoningEffort: "low" });
+  assert.equal(sent[1][sent[1].indexOf("--model") + 1], "gpt-6-sol");
+  assert.ok(sent[1].includes('model_reasoning_effort="low"'));
+});
+
 test("executeDelegate reports resumed:false, and nothing more, when a resume starts a new thread", async () => {
   const result = await executeDelegate(
     { spec: "continue", resumeThreadId: "thread-stale", workspace: process.cwd() },

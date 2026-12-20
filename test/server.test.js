@@ -40,6 +40,8 @@ async function connectEra(versionNegotiation, serverOpts) {
   return { client, close: async () => { await client.close(); await served.close(); } };
 }
 const payloadOf = (result) => JSON.parse(result.content[0].text);
+const MODEL_OMITTED = `Omitted, a new thread runs ${DEFAULT_MODEL} and a resume keeps the thread's.`;
+const EFFORT_OMITTED = `Omitted, a new thread runs ${DEFAULT_REASONING_EFFORT} and a resume keeps the thread's.`;
 
 for (const [era, versionNegotiation] of ERAS) {
   test(`doctor reports the host's identity and protocol revision on a ${era}-era connection`, async () => {
@@ -134,16 +136,14 @@ test("server identifies itself on initialize as its registry listing does", asyn
   }
 });
 
-test("delegate tool derives defaults and descriptions from command constants", () => {
-  const server = buildServer();
-  const delegate = server._registeredTools.delegate;
-  const parsed = delegate.inputSchema.parse({ spec: "x", workspace: "/w" });
-
-  // The schema is the single source of the defaults. Restating them in the
-  // description and the server instructions shipped the same fact three times,
-  // on every tool listing, to a caller that can read the schema.
-  assert.equal(parsed.model, DEFAULT_MODEL);
-  assert.equal(parsed.reasoningEffort, DEFAULT_REASONING_EFFORT);
+test("the schema leaves model and level unset, and only their fields name the defaults", () => {
+  const delegate = buildServer()._registeredTools.delegate;
+  // A default filled here would reach a resume, which keeps the thread's own model and level.
+  const parsed = delegate.inputSchema.parse({ spec: "x", workspace: "/w", resumeThreadId: "tid" });
+  assert.equal(parsed.model, undefined);
+  assert.equal(parsed.reasoningEffort, undefined);
+  assert.match(delegate.inputSchema.shape.model.description, new RegExp(`Omitted, a new thread runs ${DEFAULT_MODEL} and a resume keeps the thread's\\.$`));
+  assert.match(delegate.inputSchema.shape.reasoningEffort.description, new RegExp(`Omitted, a new thread runs ${DEFAULT_REASONING_EFFORT} and a resume keeps the thread's\\.$`));
   assert.ok(!delegate.description.includes(DEFAULT_MODEL));
   assert.ok(!SERVER_INSTRUCTIONS.includes(DEFAULT_MODEL));
 });
@@ -631,15 +631,14 @@ test("a real server describes the models its CLI lists, read before the first to
     // Default first, then the catalog's order; a hidden model is not offered.
     assert.equal(
       delegate.inputSchema.properties.model.description,
-      `Codex model id: ${DEFAULT_MODEL}, gpt-9-shipped-after-this-release.`
+      `Codex model id: ${DEFAULT_MODEL}, gpt-9-shipped-after-this-release. ${MODEL_OMITTED}`
     );
     assert.equal(
       delegate.inputSchema.properties.reasoningEffort.description,
       "Codex reasoning level: low, xhigh, max. Also persistent on gpt-9-shipped-after-this-release. " +
-        "A level the model does not advertise is forwarded, with a warning."
+        `A level the model does not advertise is forwarded, with a warning. ${EFFORT_OMITTED}`
     );
-    assert.equal(delegate.inputSchema.properties.reasoningEffort.default, DEFAULT_REASONING_EFFORT);
-    assert.equal(delegate.inputSchema.properties.model.default, DEFAULT_MODEL);
+    assert.equal(delegate.inputSchema.properties.model.default, undefined);
   } finally {
     child.kill();
   }
@@ -652,14 +651,14 @@ test("with no catalog to read, the model and level fields point at doctor instea
     const delegate = buildServer({ catalog })._registeredTools.delegate;
     assert.equal(
       delegate.inputSchema.shape.model.description,
-      "Codex model id. doctor deep:true lists every id."
+      `Codex model id. doctor deep:true lists every id. ${MODEL_OMITTED}`
     );
   }
   for (const catalog of [null, [], hiddenOnly, noLevels]) {
     const delegate = buildServer({ catalog })._registeredTools.delegate;
     assert.equal(
       delegate.inputSchema.shape.reasoningEffort.description,
-      "Codex reasoning level. doctor deep:true lists each model's levels."
+      `Codex reasoning level. doctor deep:true lists each model's levels. ${EFFORT_OMITTED}`
     );
   }
 });
@@ -673,7 +672,7 @@ test("the level field names no shortfall when every listed model reaches the top
   const delegate = buildServer({ catalog })._registeredTools.delegate;
   assert.equal(
     delegate.inputSchema.shape.reasoningEffort.description,
-    "Codex reasoning level: low, xhigh. A level the model does not advertise is forwarded, with a warning."
+    `Codex reasoning level: low, xhigh. A level the model does not advertise is forwarded, with a warning. ${EFFORT_OMITTED}`
   );
 });
 
@@ -697,7 +696,7 @@ test("the level field names a level few models list beside them, not as the top 
   assert.equal(
     delegate.inputSchema.shape.reasoningEffort.description,
     "Codex reasoning level: low, medium, high, xhigh, max, ultra. Also persistent on gpt-6.3-astra. " +
-      "Tops out at max on gpt-6-luna, gpt-5.6-luna. A level the model does not advertise is forwarded, with a warning."
+      `Tops out at max on gpt-6-luna, gpt-5.6-luna. A level the model does not advertise is forwarded, with a warning. ${EFFORT_OMITTED}`
   );
 });
 
@@ -716,7 +715,7 @@ test("the level description lists each level once in either catalog order, exclu
     assert.equal(
       delegate.inputSchema.shape.reasoningEffort.description,
       "Codex reasoning level: low, medium, high, xhigh, max. Also ultra on gpt-6-sol. Tops out at xhigh on gpt-5.5. " +
-        "A level the model does not advertise is forwarded, with a warning."
+        `A level the model does not advertise is forwarded, with a warning. ${EFFORT_OMITTED}`
     );
   }
 });
