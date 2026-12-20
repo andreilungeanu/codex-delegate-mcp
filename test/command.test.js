@@ -464,6 +464,21 @@ test("build review args use developer_instructions and target flags", () => {
   assert.ok(commit.args.includes("deadbeef"));
 });
 
+test("worktree asks Codex for a new worktree, and only a new thread outside review can", () => {
+  const ws = process.cwd();
+  const req = validateDelegateInput({ spec: "x", workspace: ws, worktree: true });
+  assert.equal(req.worktree, true);
+  const args = buildCodexArgs(req, { resultFile: "/tmp/out.txt" }).args;
+  assert.ok(args.includes("--worktree"));
+  assert.ok(!buildCodexArgs(validateDelegateInput({ spec: "x", workspace: ws }), { resultFile: "/tmp/out.txt" }).args.includes("--worktree"));
+  for (const extra of [{ resumeThreadId: "tid" }, { mode: "review", reviewTarget: { kind: "uncommitted" } }]) {
+    assert.throws(
+      () => validateDelegateInput({ spec: "x", workspace: ws, worktree: true, ...extra }),
+      (err) => err.code === "invalid_worktree"
+    );
+  }
+});
+
 test("build resume args", () => {
   const { args, kind } = buildCodexArgs(
     {

@@ -1000,3 +1000,38 @@ for (const [name, items, execution] of [
     assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
   });
 }
+
+test("a worktree run reports the checkout Codex made, with the workspace and edited files inside it", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdir, realpath } = await import("node:fs/promises");
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }).trim();
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), "cdm-dwt-")));
+  const repo = path.join(base, "repo");
+  await mkdir(path.join(repo, "pkg"), { recursive: true });
+  await writeFile(path.join(repo, "pkg", "a.js"), "a\n");
+  git(repo, "init", "-q");
+  git(repo, "add", ".");
+  git(repo, "-c", "user.email=p@example.com", "-c", "user.name=p", "commit", "-q", "-m", "seed");
+  const checkout = path.join(base, "codex-worktrees", "9f", "repo");
+  const sent = [];
+  // Stands in for Codex 0.179 under --worktree: a detached checkout, its owner record, an edit inside it.
+  const runProcess = async (opts) => {
+    sent.push(opts.args);
+    git(repo, "worktree", "add", "-q", "--detach", checkout, "HEAD");
+    await writeFile(path.resolve(checkout, git(checkout, "rev-parse", "--git-path", "codex-thread.json")), JSON.stringify({ version: 1, ownerThreadId: "tid-wt" }));
+    await writeFile(path.join(checkout, "pkg", "a.js"), "b\n");
+    return { status: "completed", exitCode: 0, threadId: "tid-wt", result: "done", warnings: [], filesReportedByEditTools: [path.join(checkout, "pkg", "a.js")] };
+  };
+
+  const out = await executeDelegate({ spec: "edit", workspace: path.join(repo, "pkg"), worktree: true }, { ...delegateOptions("tid-wt"), runProcess });
+  assert.ok(sent[0].includes("--worktree"));
+  assert.equal(out.worktree, checkout);
+  assert.equal(out.workspace, path.join(checkout, "pkg"));
+  assert.deepEqual(out.filesReportedByEditTools, ["a.js"]);
+  assert.equal(z.object(delegateOutputShape).strict().safeParse(out).success, true);
+
+  await assert.rejects(
+    executeDelegate({ spec: "edit", workspace: await mkdtemp(path.join(tmpdir(), "cdm-nogit-")), worktree: true }, delegateOptions("tid-x")),
+    { code: "invalid_workspace" }
+  );
+});

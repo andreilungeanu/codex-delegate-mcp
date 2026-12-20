@@ -21,7 +21,8 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 | `threadId` | when Codex reported one | Pass as `resumeThreadId` to continue. |
 | `plan` | `plan` mode, valid plan | The structured plan. |
 | `exitCode` | not `completed`, code observed | Process exit code; absent after a signal. |
-| `workspace` | always | |
+| `workspace` | always | The directory Codex ran in: inside `worktree` when there is one. |
+| `worktree` | `worktree: true` | The checkout Codex made, in `~/.codex/worktrees` unless `desktop.git-worktree-root` in its config names another root. Review and merge from there; `git worktree remove` it when done. |
 | `cliVersion` | version known | |
 
 | `reason` | Next step |

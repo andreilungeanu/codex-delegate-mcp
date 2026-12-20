@@ -21,6 +21,7 @@ export const delegateOutputShape = {
   delegationId: z.string().optional(),
   resumed: z.boolean().optional(),
   workspace: z.string(),
+  worktree: z.string().optional(),
   cliVersion: z.string().optional(),
   usage: z
     .object({

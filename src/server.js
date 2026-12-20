@@ -319,6 +319,12 @@ export function buildServer({
           .describe(`${describeEffortField(catalog)} ${omitted(DEFAULT_REASONING_EFFORT)}`),
         fast: z.boolean().default(false).describe("Codex Fast mode; higher credit use."),
         webSearch: z.boolean().default(true).describe("Codex's built-in web search."),
+        worktree: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Run in a new Codex-managed git worktree, detached at the repository's HEAD; uncommitted changes stay behind. The result's worktree names the checkout. Forbidden with resumeThreadId and review."
+          ),
         timeoutMs: z
           .number()
           .int()

@@ -164,6 +164,12 @@ test("the delegate description names only the fields a caller sets", () => {
   assert.match(delegate.description, /leave every other field at its default unless the user asks/);
 });
 
+test("the schema takes worktree, off unless the caller asks", () => {
+  const delegate = buildServer()._registeredTools.delegate;
+  assert.equal(delegate.inputSchema.parse({ spec: "x", workspace: "/w" }).worktree, false);
+  assert.equal(delegate.inputSchema.parse({ spec: "x", workspace: "/w", worktree: true }).worktree, true);
+});
+
 test("the schema refuses a delegate call that names no workspace", () => {
   // An optional field is a field an orchestrator drops, and dropping this one used
   // to mean the server's own directory. Refusing it in the schema is what makes the

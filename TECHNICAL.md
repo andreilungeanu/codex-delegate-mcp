@@ -106,6 +106,7 @@ when `delegate` is called, the call is refused — a delegated agent must not sp
 | `src/account.js` | Reads the account's plan and usage windows from `codex app-server` (`account/rateLimits/read`) for `doctor deep`, and warns at 80% of a window or a reached limit. |
 | `src/model-catalog.js` | Reads the Codex model catalog (`codex debug models`) for the model field's description at startup, the model preflight, and the doctor drift checks. |
 | `src/git-preflight.js` | Checks that a review workspace is a Git repository and validates applicable review targets before Codex is spawned. |
+| `src/worktree.js` | Finds the checkout `codex exec --worktree` made for a thread, from the owner record Codex keeps in the repository's worktree metadata. |
 | `src/errors.js` | Builds the errors a caller tells apart by `code`. |
 | `src/edit-tool-files.js` | Extracts paths from native Codex `file_change` events and normalizes them relative to the workspace. |
 | `src/version.js` | Defines the package version reported by the server and doctor. |

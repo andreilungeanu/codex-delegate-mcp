@@ -114,6 +114,7 @@ function buildInitialArgs(request, { resultFile, outputSchemaFile }) {
     ...commonFlags(request, resultFile, outputSchemaFile),
     "--cd",
     request.workspace,
+    ...(request.worktree ? ["--worktree"] : []),
     "--skip-git-repo-check",
     "--",
     STDIN_PROMPT,
@@ -236,6 +237,12 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
     }
   }
 
+  // Codex makes a worktree only for a new thread; a resume runs in the thread's own directory.
+  const worktree = raw.worktree === true;
+  if (worktree && (resumeThreadId || mode === "review")) {
+    throw codedError("invalid_worktree", "worktree applies to a new thread, not a resume or a review");
+  }
+
   let reviewTarget;
   if (mode === "review") {
     reviewTarget = normalizeReviewTarget(raw.reviewTarget);
@@ -276,6 +283,7 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
     webSearch,
     timeoutMs,
     reviewTarget,
+    worktree,
   };
 }
 

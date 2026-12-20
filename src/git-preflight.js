@@ -77,8 +77,8 @@ export async function isGitRepo(workspace, execFileImpl = execFileAsync) {
   return status === "unknown" ? null : status === "yes";
 }
 
-/** @param {string} workspace @param {any} execFileImpl */
-function gitRunner(workspace, execFileImpl) {
+/** @param {string} workspace @param {any} [execFileImpl] */
+export function gitRunner(workspace, execFileImpl = execFileAsync) {
   return async (args) => {
     try {
       // Paging needs no flag: git only pages to a terminal, and execFile gives it a pipe.

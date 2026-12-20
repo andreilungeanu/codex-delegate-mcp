@@ -19,7 +19,8 @@ import {
 } from "./run-codex.js";
 import { normalizeEditToolFiles } from "./edit-tool-files.js";
 import { createOperationRegistry } from "./ops.js";
-import { preflightReviewTarget } from "./git-preflight.js";
+import { preflightReviewTarget, isGitRepo } from "./git-preflight.js";
+import { findCodexWorktree } from "./worktree.js";
 import { codedError } from "./errors.js";
 
 // Under the ~2.5s an unknown model costs at the API. Not lower: a session's first call usually
@@ -107,6 +108,9 @@ export async function executeDelegate(rawArgs, options = {}) {
   async function setUpAndRun() {
     const cancelled = () => controller.signal.aborted;
     if (request.mode === "review") await preflight({ workspace: request.workspace, reviewTarget: request.reviewTarget });
+    if (request.worktree && (await isGitRepo(request.workspace)) === false) {
+      throw codedError("invalid_workspace", `worktree needs a git repository, and ${request.workspace} is not one.`);
+    }
     if (cancelled()) return cancelledBeforeSpawn();
     // Resolver notes describe the setup, not this run — doctor reports them when resolution fails.
     try {
@@ -185,11 +189,19 @@ export async function executeDelegate(rawArgs, options = {}) {
     }
   }
 
+  let worktree;
+  let workspace = request.workspace;
+  if (request.worktree && processResult.threadId) {
+    const found = await findCodexWorktree({ workspace: request.workspace, threadId: processResult.threadId });
+    if (found) ({ root: worktree, cwd: workspace } = found);
+    else warnings.push("Codex ran in a new worktree the bridge could not locate; `git worktree list` in the repository lists it.");
+  }
+
   const resumed =
     Boolean(request.resumeThreadId) && processResult.threadId === request.resumeThreadId;
   const files = normalizeEditToolFiles(
     processResult.filesReportedByEditTools || [],
-    request.workspace
+    workspace
   );
   // Omit empty optional fields: a field present on every call stops being read.
   return {
@@ -200,7 +212,8 @@ export async function executeDelegate(rawArgs, options = {}) {
     threadId: processResult.threadId || undefined,
     delegationId,
     resumed: request.resumeThreadId ? resumed : undefined,
-    workspace: request.workspace,
+    workspace,
+    worktree,
     cliVersion: codex?.version || undefined,
     usage: processResult.usage ?? undefined,
     filesReportedByEditTools: files.length ? files : undefined,
