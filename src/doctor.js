@@ -1,6 +1,8 @@
 import process from "node:process";
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 import { resolveCodex, parseVersion, compareSemver } from "./resolve-codex.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, isFullAccess } from "./command.js";
@@ -15,6 +17,18 @@ const execFileAsync = promisify(execFile);
 const ENV_KNOBS = ["CODEX_DELEGATE_COMMAND", "CODEX_DELEGATE_STARTUP_MS", "CODEX_DELEGATE_HARD_CAP_MS", "CODEX_DELEGATE_FULL_ACCESS"];
 
 const PROBE_TIMEOUT_MS = 8000;
+
+/** Codex's own WebSocket check allows 15s, after its HTTP checks. */
+const NETWORK_TIMEOUT_MS = 30_000;
+
+/**
+ * One fixed directory: Windows Codex records a capability SID per workspace path it sandboxes, so a fresh
+ * directory per run would add one each time.
+ */
+const SANDBOX_PROBE_DIR = path.join(tmpdir(), "codex-delegate-sandbox-probe");
+
+/** Measured: 10s for the first run under a new CODEX_HOME on Windows, while Codex sets the sandbox up. */
+const SANDBOX_TIMEOUT_MS = 30_000;
 
 /** Where `codex update` resolves "latest"; its installer falls back to GitHub only when this fails. */
 const RELEASE_CHANNEL_URL = "https://releases.openai.com/codex/channels/latest";
@@ -33,6 +47,7 @@ const NOT_FOUND_CODES = new Set(["not_found", "override_missing", "override_not_
  *   readUsage?: typeof readRateLimits,
  *   readLatest?: typeof readLatestCodexVersion,
  *   readVersion?: () => string,
+ *   checkSandbox?: typeof probeSandbox,
  * }} [options]
  */
 export async function runDoctor({
@@ -45,6 +60,7 @@ export async function runDoctor({
   readUsage = readRateLimits,
   readLatest = readLatestCodexVersion,
   readVersion = readPackageVersion,
+  checkSandbox = probeSandbox,
 } = {}) {
   /** @type {string[]} */
   const warnings = [];
@@ -106,12 +122,16 @@ export async function runDoctor({
   out.warnings = warnings;
 
   if (deep && agent.found) {
-    const [, models, rawUsage] = await Promise.all([
+    const [, models, rawUsage, network, sandbox] = await Promise.all([
       checkHelpSurfaces(agent, execFileImpl, warnings, isFullAccess(env)),
       probeModelCatalog(agent, execFileImpl, warnings),
       readUsage({ command: agent.command, commandArgs: agent.commandArgs }),
+      probeNetwork(agent, execFileImpl, warnings),
+      checkSandbox(agent, execFileImpl, warnings, { fullAccess: isFullAccess(env) }),
     ]);
     out.models = models;
+    out.network = network;
+    out.sandbox = sandbox;
     const usage = describeUsage(rawUsage, warnings);
     if (usage) {
       const { plan, ...rest } = usage;
@@ -181,10 +201,10 @@ async function describeWorkspace(workspace, warnings, execFileImpl) {
   return out;
 }
 
-function runCodex(agent, args, execFileImpl) {
+function runCodex(agent, args, execFileImpl, timeout = PROBE_TIMEOUT_MS) {
   return execFileImpl(agent.command, [...(agent.commandArgs ?? []), ...args], {
     encoding: "utf8",
-    timeout: PROBE_TIMEOUT_MS,
+    timeout,
     // SIGKILL: SIGTERM is catchable and would outlive the timeout.
     killSignal: "SIGKILL",
     windowsHide: true,
@@ -236,6 +256,93 @@ async function checkHelpSurfaces(agent, execFileImpl, warnings, fullAccess) {
       if (!new RegExp(`${flag}(?![\\w-])`).test(help)) warnings.push(`\`codex ${surface} --help\` does not list ${flag}, which delegation passes.`);
     }
   }
+}
+
+/** `codex doctor --network-only`: config, proxy environment, provider HTTP and Responses WebSocket, as Codex reaches them. */
+async function probeNetwork(agent, execFileImpl, warnings) {
+  let stdout = "";
+  try {
+    ({ stdout } = await runCodex(agent, ["doctor", "--network-only", "--json"], execFileImpl, NETWORK_TIMEOUT_MS));
+  } catch (err) {
+    // A failing check exits 1 with the report on stdout.
+    stdout = err?.stdout || "";
+    if (!stdout && err?.killed) {
+      warnings.push(`\`codex doctor --network-only\` did not finish within ${NETWORK_TIMEOUT_MS / 1000}s.`);
+      return { ran: false, reason: "timeout" };
+    }
+  }
+  let report = null;
+  try {
+    report = JSON.parse(stdout);
+  } catch {}
+  const checks = Object.values(report?.checks ?? {}).filter((check) => check && typeof check === "object");
+  // A CLI without --network-only, or one whose report changed shape.
+  if (!checks.length) return { ran: false, reason: "unreadable" };
+  const flagged = checks.filter((check) => check.status !== "ok");
+  for (const { id, status, summary, remediation } of flagged) {
+    const what = String(summary ?? "").replace(/\.$/, "");
+    warnings.push(`Codex's network check ${id} ${status === "fail" ? "failed" : "warned"}: ${what}.${remediation ? ` ${remediation}` : ""}`);
+  }
+  return {
+    status: report.overallStatus ?? null,
+    ...(flagged.length
+      ? { checks: flagged.map(({ id, status, summary, remediation }) => ({ id, status, summary, ...(remediation ? { remediation } : {}) })) }
+      : {}),
+  };
+}
+
+/**
+ * Creates a directory under each sandbox delegation runs commands in, with no model call: `agent`'s must
+ * allow it and the read-only modes' must refuse it. The file system answers, since both exit 0.
+ *
+ * @returns {Promise<Record<string, string> | { ran: false, reason: string }>}
+ */
+export async function probeSandbox(agent, execFileImpl, warnings, { fullAccess = false, platform = process.platform, root = SANDBOX_PROBE_DIR } = {}) {
+  if (fullAccess) return { ran: false, reason: "CODEX_DELEGATE_FULL_ACCESS" };
+  const [write, readOnly] = await Promise.all([
+    sandboxMkdir(agent, execFileImpl, ":workspace", path.join(root, "workspace"), platform),
+    sandboxMkdir(agent, execFileImpl, ":read-only", path.join(root, "read-only"), platform),
+  ]);
+  if (write.unsupported || readOnly.unsupported) return { ran: false, reason: "this CLI's `codex sandbox` takes no -P" };
+
+  if (!write.started) {
+    warnings.push(`Codex's workspace-write sandbox did not run a command (${write.detail}), so agent's shell commands fail. CODEX_DELEGATE_FULL_ACCESS=1 runs without it.`);
+  } else if (!write.wrote) {
+    warnings.push("Codex's workspace-write sandbox refused a write inside the workspace, so agent cannot edit files.");
+  }
+  if (!readOnly.started) {
+    warnings.push(`Codex's read-only sandbox did not run a command (${readOnly.detail}), so ask, plan and review's shell commands fail. CODEX_DELEGATE_FULL_ACCESS=1 runs without it.`);
+  } else if (readOnly.wrote) {
+    warnings.push("Codex's read-only sandbox let a write through, so ask, plan and review can change files.");
+  }
+  return {
+    "workspace-write": write.started ? (write.wrote ? "wrote" : "refused") : "did not run",
+    "read-only": readOnly.started ? (readOnly.wrote ? "wrote" : "refused") : "did not run",
+  };
+}
+
+async function sandboxMkdir(agent, execFileImpl, profile, dir, platform) {
+  const target = path.join(dir, "probe");
+  mkdirSync(dir, { recursive: true });
+  rmSync(target, { recursive: true, force: true });
+  // System shells, so the probe depends on nothing outside the OS.
+  const command = platform === "win32" ? ["cmd", "/d", "/c", "mkdir probe & echo started"] : ["sh", "-c", "mkdir probe; echo started"];
+  let stdout = "";
+  let detail = "";
+  try {
+    ({ stdout } = await runCodex(agent, ["sandbox", "-P", profile, "-C", dir, "--", ...command], execFileImpl, SANDBOX_TIMEOUT_MS));
+  } catch (err) {
+    stdout = err?.stdout || "";
+    const stderr = String(err?.stderr || "").trim();
+    // clap's usage error: a CLI that predates `sandbox -P`.
+    if (err?.code === 2 && /^error: (unexpected argument|unrecognized subcommand)/m.test(stderr)) return { unsupported: true };
+    detail = err?.killed
+      ? `did not finish within ${SANDBOX_TIMEOUT_MS / 1000}s`
+      : (stderr.split("\n")[0] || (typeof err?.code === "number" ? `exit ${err.code}` : err?.message) || "").slice(0, 200);
+  }
+  const wrote = existsSync(target);
+  rmSync(target, { recursive: true, force: true });
+  return { started: /\bstarted\b/.test(stdout), wrote, detail: detail || "no output" };
 }
 
 /**

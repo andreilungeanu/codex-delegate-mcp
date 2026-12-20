@@ -402,7 +402,7 @@ export function buildServer({
     "doctor",
     {
       description:
-        "Diagnose CLI, login, workspace (default: server cwd) and recursion; warnings lists what needs action. deep adds the model catalog, the plan and its usage windows, and CLI help checks. No model calls.",
+        "Diagnose CLI, login, workspace (default: server cwd) and recursion; warnings lists what needs action. deep adds the model catalog, the plan and its usage windows, CLI help checks, Codex's network checks, and a write test in each sandbox. No model calls.",
       inputSchema: z
         .object({
           deep: z.boolean().default(false),

@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
-import { runDoctor, readLatestCodexVersion } from "../src/doctor.js";
+import { existsSync, mkdirSync } from "node:fs";
+import { runDoctor, readLatestCodexVersion, probeSandbox } from "../src/doctor.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
 import { VERSION } from "../src/version.js";
 
@@ -28,6 +29,7 @@ function options(overrides = {}) {
     execFileImpl: async () => ({ stdout: "Logged in using ChatGPT", stderr: "" }),
     readUsage: async () => null,
     readLatest: async () => null,
+    checkSandbox: async () => ({ "workspace-write": "wrote", "read-only": "refused" }),
     ...overrides,
   };
 }
@@ -252,8 +254,11 @@ test("doctor runs login, help and catalog probes through a resolved launcher scr
     await writeFile(
       script,
       [
-        "const call = process.argv.slice(2).join(' ');",
+        "const args = process.argv.slice(2), call = args.join(' ');",
         "if (call === 'login status') console.log('Logged in using ChatGPT');",
+        "else if (call === 'doctor --network-only --json') console.log(JSON.stringify({ overallStatus: 'ok', checks: { 'network.env': { id: 'network.env', status: 'ok' } } }));",
+        // A sandbox that lets only :workspace write: the command really runs there, in -C's directory.
+        "else if (args[0] === 'sandbox') { const cmd = args.slice(args.indexOf('--') + 1); if (args[2] === ':workspace') require('child_process').execFileSync(cmd[0], cmd.slice(1), { cwd: args[4], stdio: 'inherit' }); else console.log('started'); }",
         "else if (call.endsWith('--help')) console.log(call === 'exec --help' ? '--json --output-last-message --sandbox -C, --cd <DIR>' : '--json --output-last-message');",
         `else if (call === 'debug models') console.log(JSON.stringify({ models: [{ slug: ${JSON.stringify(DEFAULT_MODEL)}, visibility: 'list', supported_reasoning_levels: [{ effort: ${JSON.stringify(DEFAULT_REASONING_EFFORT)} }] }] }));`,
         "else process.exit(9);",
@@ -272,6 +277,8 @@ test("doctor runs login, help and catalog probes through a resolved launcher scr
     assert.deepEqual(out.auth, { status: "ok", method: "chatgpt" });
     assert.deepEqual(out.warnings, []);
     assert.equal(out.models.defaultAvailable, true, JSON.stringify(out.models));
+    assert.deepEqual(out.network, { status: "ok" });
+    assert.deepEqual(out.sandbox, { "workspace-write": "wrote", "read-only": "refused" });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -572,4 +579,127 @@ test("a release channel that fails, stalls or answers no version reads as unknow
   const out = await runDoctor(options());
   assert.equal("latestVersion" in out.agent, false);
   assert.deepEqual(out.warnings, []);
+});
+
+/** A failing Codex check exits 1 with its report on stdout. */
+function networkExec(report, { exit } = {}) {
+  return async (_cmd, args) => {
+    if (args.join(" ") !== "doctor --network-only --json") return { stdout: HELP, stderr: "" };
+    if (!exit) return { stdout: JSON.stringify(report), stderr: "" };
+    throw Object.assign(new Error("exited"), { code: exit, stdout: report ? JSON.stringify(report) : "", stderr: "" });
+  };
+}
+
+test("doctor deep turns each network check Codex flags into a warning with its remediation", async () => {
+  const report = {
+    overallStatus: "fail",
+    checks: {
+      "network.env": { id: "network.env", status: "warning", summary: "proxy env vars are set but unreadable.", remediation: null },
+      "network.provider_reachability": {
+        id: "network.provider_reachability",
+        status: "fail",
+        summary: "one or more required provider endpoints are unreachable over HTTP",
+        remediation: "Check proxy, VPN, firewall, DNS, and custom CA configuration.",
+      },
+      "network.websocket_reachability": { id: "network.websocket_reachability", status: "ok", summary: "handshake succeeded" },
+    },
+  };
+  const out = await runDoctor(options({ deep: true, execFileImpl: networkExec(report, { exit: 1 }) }));
+  assert.deepEqual(out.network, {
+    status: "fail",
+    checks: [
+      { id: "network.env", status: "warning", summary: "proxy env vars are set but unreadable." },
+      {
+        id: "network.provider_reachability",
+        status: "fail",
+        summary: "one or more required provider endpoints are unreachable over HTTP",
+        remediation: "Check proxy, VPN, firewall, DNS, and custom CA configuration.",
+      },
+    ],
+  });
+  assert.deepEqual(out.warnings, [
+    "Codex's network check network.env warned: proxy env vars are set but unreadable.",
+    "Codex's network check network.provider_reachability failed: one or more required provider endpoints are unreachable over HTTP. Check proxy, VPN, firewall, DNS, and custom CA configuration.",
+  ]);
+});
+
+test("a CLI without --network-only leaves the network unreported, and a stalled check warns", async () => {
+  const older = await runDoctor(options({ deep: true, execFileImpl: networkExec(null, { exit: 2 }) }));
+  assert.deepEqual(older.network, { ran: false, reason: "unreadable" });
+  assert.deepEqual(older.warnings, []);
+
+  const stalled = await runDoctor(
+    options({
+      deep: true,
+      execFileImpl: async (_cmd, args) => {
+        if (args[0] !== "doctor") return { stdout: HELP, stderr: "" };
+        throw Object.assign(new Error("killed"), { killed: true, signal: "SIGKILL", code: null, stdout: "" });
+      },
+    })
+  );
+  assert.deepEqual(stalled.network, { ran: false, reason: "timeout" });
+  assert.deepEqual(stalled.warnings, ["`codex doctor --network-only` did not finish within 30s."]);
+});
+
+/** `codex sandbox -P <profile> -C <dir> -- ...`, where each profile does what `behave` says. */
+function sandboxExec(behave) {
+  return async (_cmd, args) => {
+    assert.equal(args[0], "sandbox");
+    const profile = args[2];
+    const dir = args[4];
+    const act = behave[profile];
+    if (act === "write") {
+      mkdirSync(path.join(dir, "probe"));
+      return { stdout: "started\n", stderr: "" };
+    }
+    if (act === "refuse") return { stdout: "Access is denied.\nstarted\n", stderr: "" };
+    throw Object.assign(new Error("exited"), act);
+  };
+}
+
+test("the sandbox probe passes when agent's sandbox writes and the read-only one refuses, and cleans up", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "cdm-sandbox-"));
+  const warnings = [];
+  const out = await probeSandbox(resolved, sandboxExec({ ":workspace": "write", ":read-only": "refuse" }), warnings, { root });
+  assert.deepEqual(out, { "workspace-write": "wrote", "read-only": "refused" });
+  assert.deepEqual(warnings, []);
+  assert.equal(existsSync(path.join(root, "workspace", "probe")), false);
+});
+
+test("a sandbox that cannot start, refuses agent's write, or lets a read-only write through is a warning", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "cdm-sandbox-"));
+  const warnings = [];
+  const out = await probeSandbox(
+    resolved,
+    sandboxExec({ ":workspace": { code: 1, stdout: "", stderr: "bwrap: setting up uid map: Permission denied\nmore" }, ":read-only": "write" }),
+    warnings,
+    { root }
+  );
+  assert.deepEqual(out, { "workspace-write": "did not run", "read-only": "wrote" });
+  assert.deepEqual(warnings, [
+    "Codex's workspace-write sandbox did not run a command (bwrap: setting up uid map: Permission denied), so agent's shell commands fail. CODEX_DELEGATE_FULL_ACCESS=1 runs without it.",
+    "Codex's read-only sandbox let a write through, so ask, plan and review can change files.",
+  ]);
+
+  const refused = [];
+  await probeSandbox(resolved, sandboxExec({ ":workspace": "refuse", ":read-only": { killed: true, code: null, stdout: "" } }), refused, { root });
+  assert.deepEqual(refused, [
+    "Codex's workspace-write sandbox refused a write inside the workspace, so agent cannot edit files.",
+    "Codex's read-only sandbox did not run a command (did not finish within 30s), so ask, plan and review's shell commands fail. CODEX_DELEGATE_FULL_ACCESS=1 runs without it.",
+  ]);
+});
+
+test("the sandbox probe stands down under full access and on a CLI whose sandbox takes no -P", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "cdm-sandbox-"));
+  const warnings = [];
+  const usage = { code: 2, stdout: "", stderr: "error: unexpected argument '-P' found\n\nUsage: codex sandbox <COMMAND>" };
+  assert.deepEqual(await probeSandbox(resolved, sandboxExec({ ":workspace": usage, ":read-only": usage }), warnings, { root }), {
+    ran: false,
+    reason: "this CLI's `codex sandbox` takes no -P",
+  });
+  assert.deepEqual(await probeSandbox(resolved, async () => assert.fail("ran under full access"), warnings, { fullAccess: true, root }), {
+    ran: false,
+    reason: "CODEX_DELEGATE_FULL_ACCESS",
+  });
+  assert.deepEqual(warnings, []);
 });
