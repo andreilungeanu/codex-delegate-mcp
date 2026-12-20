@@ -39,14 +39,16 @@ answers side by side with your own view. Check the claims that matter before rel
   changes.
 - `review` runs Codex's native review over one `reviewTarget`; put the focus in `spec`.
 
-Parallel runs that write need separate directories; otherwise run them one after another.
+Parallel runs that write need separate directories or `worktree: true`; otherwise run them one
+after another.
 Silence mid-turn is normal while Codex runs a command or reasons.
 
 ## After the run
 
 1. `result` counts only when `status` is `completed`. Read `warnings` when present.
-2. Read `git status` and the git diff after every run, whatever the mode, and run the tests
-   yourself when files changed. `filesReportedByEditTools` misses files written by shell commands.
+2. Read `git status` and the git diff after every run, whatever the mode, inside `worktree` when
+   the result names one, and run the tests yourself when files changed. `filesReportedByEditTools`
+   misses files written by shell commands.
 3. If a criterion fails on a sound approach, resume the thread (`threadId`) with the specific
    failure. For a wrong approach, or after two failed resumes, start a new thread with a rewritten
    brief. `resumed: false` means the context did not carry over: send the full brief on the
