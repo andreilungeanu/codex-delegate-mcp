@@ -68,6 +68,17 @@ Each plugin works on its own, and they are built to work together. Install the o
 
 Model names are examples; each CLI offers what your account includes.
 
+## Local or cloud models
+
+Codex Delegate runs whichever model provider Codex's `~/.codex/config.toml` selects: a local server such as LM Studio, or a cloud provider that serves the Responses API. Set it up [as Codex documents](https://developers.openai.com/codex/config-advanced); a delegation runs the model that config names unless the agent asks for another the provider serves.
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="assets/providers-local.gif" width="100%" alt="A terminal recording of Claude Code asking Muse Glimmer 1.5, running locally in LM Studio, why a repo prints &quot;today 0&quot;: Codex finds that commits are bucketed by UTC date while the grid uses local dates, then fixes it with a test, and Claude confirms the tests pass"><br><b>Muse Glimmer 1.5</b> · Local - LM Studio</td>
+<td align="center" width="50%"><img src="assets/providers-cloud.gif" width="100%" alt="A terminal recording of Claude Code asking DeepSeek-V4.1-Flash-1214, on a cloud provider, why a repo prints &quot;today 0&quot;: Codex finds that commits are bucketed by UTC date while the grid uses local dates, then fixes it with a test, and Claude confirms the test fails on the old code and passes on the new"><br><b>DeepSeek-V4.1-Flash-1214</b> · Cloud Provider</td>
+</tr>
+</table>
+
 ## Install
 
 You need [Node.js 20+](https://nodejs.org/) and the [OpenAI Codex CLI](https://github.com/openai/codex), already logged in (`codex login`).
