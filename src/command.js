@@ -114,6 +114,7 @@ function buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess })
     "exec",
     ...permissionFlags(request.mode, fullAccess),
     ...commonFlags(request, resultFile, outputSchemaFile),
+    ...imageArgs(request.images),
     "--cd",
     request.workspace,
     ...(request.worktree ? ["--worktree"] : []),
@@ -132,6 +133,7 @@ function buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess }) 
     ...permissionFlags(request.mode, fullAccess),
     "resume",
     ...commonFlags(request, resultFile, outputSchemaFile),
+    ...imageArgs(request.images),
     "--skip-git-repo-check",
     // The thread id is positional too: --last here must never select another thread.
     "--",
@@ -209,6 +211,11 @@ function commonFlags(request, resultFile, outputSchemaFile) {
   return args;
 }
 
+// One flag per path: `exec resume` takes one value per `--image`, where `exec` takes several.
+function imageArgs(images) {
+  return (images ?? []).flatMap((file) => ["--image", file]);
+}
+
 function reviewTargetArgs(target) {
   switch (target.kind) {
     case "uncommitted":
@@ -270,6 +277,8 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
     throw codedError("invalid_worktree", "worktree applies to a new thread, not a resume or a review");
   }
 
+  const images = normalizeImages(raw.images, { mode, workspace });
+
   let reviewTarget;
   if (mode === "review") {
     reviewTarget = normalizeReviewTarget(raw.reviewTarget);
@@ -311,7 +320,29 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
     timeoutMs,
     reviewTarget,
     worktree,
+    images,
   };
+}
+
+/** Absolute, so neither the child's cwd nor a resume's saved directory changes which file Codex reads. */
+function normalizeImages(value, { mode, workspace }) {
+  if (value == null) return undefined;
+  if (!Array.isArray(value)) throw codedError("invalid_images", "images must be an array of file paths");
+  if (!value.length) return undefined;
+  if (mode === "review") throw codedError("invalid_images", "images are not supported in review");
+  return value.map((entry) => {
+    const text = String(entry ?? "").trim();
+    if (!text) throw codedError("invalid_images", "each image must be a non-empty path");
+    const file = path.resolve(workspace, text);
+    let stat;
+    try {
+      stat = statSync(file);
+    } catch {
+      throw codedError("invalid_images", `image does not exist: ${file}`);
+    }
+    if (!stat.isFile()) throw codedError("invalid_images", `image is not a file: ${file}`);
+    return file;
+  });
 }
 
 function normalizeOptionalText(value) {

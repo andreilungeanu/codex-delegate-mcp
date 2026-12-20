@@ -507,6 +507,32 @@ test("worktree asks Codex for a new worktree, and only a new thread outside revi
   }
 });
 
+test("images resolve against workspace and reach a new thread and a resume, one --image per file", () => {
+  const ws = process.cwd();
+  const logo = path.join(ws, "assets", "logo-light.png");
+  const fresh = validateDelegateInput({ spec: "x", workspace: ws, images: ["assets/logo-light.png", logo] });
+  assert.deepEqual(fresh.images, [logo, logo]);
+  const args = buildCodexArgs(fresh, { resultFile: "/tmp/out.txt" }).args;
+  assert.deepEqual(args.slice(args.indexOf("--image"), args.indexOf("--cd")), ["--image", logo, "--image", logo]);
+  const resumed = buildCodexArgs(validateDelegateInput({ spec: "x", workspace: ws, resumeThreadId: "tid", images: [logo] }), { resultFile: "/tmp/out.txt" }).args;
+  assert.deepEqual(resumed.slice(resumed.indexOf("--image"), resumed.indexOf("--skip-git-repo-check")), ["--image", logo]);
+  assert.ok(resumed.indexOf("--image") > resumed.indexOf("resume"));
+  assert.equal(validateDelegateInput({ spec: "x", workspace: ws, images: [] }).images, undefined);
+});
+
+test("images refuse review, a missing file, a directory and a non-array", () => {
+  const ws = process.cwd();
+  for (const extra of [
+    { mode: "review", reviewTarget: { kind: "uncommitted" }, images: ["assets/logo-light.png"] },
+    { images: ["assets/no-such.png"] },
+    { images: ["assets"] },
+    { images: [" "] },
+    { images: "assets/logo-light.png" },
+  ]) {
+    assert.throws(() => validateDelegateInput({ spec: "x", workspace: ws, ...extra }), (err) => err.code === "invalid_images");
+  }
+});
+
 test("build resume args", () => {
   const { args, kind } = buildCodexArgs(
     {

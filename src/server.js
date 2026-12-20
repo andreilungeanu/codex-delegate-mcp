@@ -288,7 +288,7 @@ export function buildServer({
     "delegate",
     {
       description:
-        "Ask OpenAI Codex a question or delegate coding work to it. Never run codex from the shell — use this tool. mode ask gives a second opinion; parallel calls with the same brief compare views. Check status before trusting result — a run that spawns then fails returns normally. Set spec, workspace and mode, plus resumeThreadId to resume, reviewTarget in review, and worktree to keep an agent run's edits out of the current checkout; leave every other field at its default unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
+        "Ask OpenAI Codex a question or delegate coding work to it. Never run codex from the shell — use this tool. mode ask gives a second opinion; parallel calls with the same brief compare views. Check status before trusting result — a run that spawns then fails returns normally. Set spec, workspace and mode, plus resumeThreadId to resume, reviewTarget in review, worktree to keep an agent run's edits out of the current checkout, and images to show Codex screenshots or mockups; leave every other field at its default unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
       // Strict: an unknown key is almost always a typo, and a silently dropped
       // `resumeThreadId` loses the thread with nothing to show for it.
       inputSchema: z.object({
@@ -329,6 +329,10 @@ export function buildServer({
           .describe(
             "Run in a new Codex-managed git worktree, detached at the repository's HEAD; uncommitted changes stay behind. The result's worktree names the checkout. Forbidden with resumeThreadId and review."
           ),
+        images: z
+          .array(z.string())
+          .optional()
+          .describe("Image files Codex sees with the brief; paths absolute or relative to workspace. Forbidden with review."),
         timeoutMs: z
           .number()
           .int()

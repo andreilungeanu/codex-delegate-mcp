@@ -182,7 +182,7 @@ test("the delegate description names only the fields a caller sets", () => {
   // can run without", which drops resumeThreadId from the skill's repair resume. So the
   // description names what the workflow sets and covers every other field in one sentence.
   const delegate = buildServer()._registeredTools.delegate;
-  const callerSets = ["spec", "mode", "workspace", "resumeThreadId", "reviewTarget", "worktree"];
+  const callerSets = ["spec", "mode", "workspace", "resumeThreadId", "reviewTarget", "worktree", "images"];
   for (const field of Object.keys(delegate.inputSchema.shape)) {
     if (callerSets.includes(field)) continue;
     assert.ok(!delegate.description.includes(field), `description names ${field}`);
