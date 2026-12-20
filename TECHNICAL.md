@@ -14,8 +14,8 @@ All optional.
 
 | Setting | Default | Notes |
 |---|---|---|
-| `model` | `gpt-6-luna`; a resume keeps the thread's | Per call. Override only when asked for. |
-| `reasoningEffort` | `xhigh`; a resume keeps the thread's | Per call. The field lists the levels the installed CLI's catalog advertises; `doctor deep` lists each model's. An unadvertised value is forwarded with a warning; Codex may normalize or reject it. |
+| `model` | `gpt-6-luna`; a resume keeps the thread's; a custom provider runs its config's | Per call. Override only when asked for. A custom provider is a top-level `model_provider` other than `openai` in `$CODEX_HOME/config.toml`; its model ids are forwarded without the catalog check. `--profile` and `--oss` are not passed. |
+| `reasoningEffort` | `xhigh`; a resume keeps the thread's; a custom provider runs its config's | Per call. The field lists the levels the installed CLI's catalog advertises; `doctor deep` lists each model's. An unadvertised value is forwarded with a warning; Codex may normalize or reject it. |
 | `webSearch` | `true` | Web search. Does not affect the worker's shell network. See below. |
 | `worktree` | `false` | Runs a new thread in a Codex-managed git worktree; the result's `worktree` names it. |
 | `images` | none | Image files passed with `--image`, resolved against `workspace`. Not in `review`. |

@@ -37,6 +37,15 @@ test("validateDelegateInput resolves workspace and fills the rest", () => {
   assert.equal(req.reasoningEffort, DEFAULT_REASONING_EFFORT);
 });
 
+test("on a custom provider a new thread sends no default model or level, and a named one goes as given", () => {
+  const bare = validateDelegateInput({ spec: "x", workspace: process.cwd() }, { provider: "lmstudio" });
+  assert.equal(bare.model, undefined);
+  assert.equal(bare.reasoningEffort, undefined);
+  const named = validateDelegateInput({ spec: "x", workspace: process.cwd(), model: "google/gemma-4-e4b", reasoningEffort: "high" }, { provider: "lmstudio" });
+  assert.equal(named.model, "google/gemma-4-e4b");
+  assert.equal(named.reasoningEffort, "high");
+});
+
 test("workspace must exist and be a directory", () => {
   assert.throws(
     () => validateDelegateInput({ spec: "x", workspace: path.resolve("no-such-dir-xyz") }),

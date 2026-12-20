@@ -10,6 +10,7 @@ import { runCodexProcess } from "../src/run-codex.js";
 import { z } from "zod";
 import { delegateOutputShape } from "./output-shapes.js";
 import { resolveCodex } from "../src/resolve-codex.js";
+import { codexHome } from "./fixtures/codex-home.mjs";
 
 const TO_MAX = ["low", "medium", "high", "xhigh", "max"];
 const TO_ULTRA = [...TO_MAX, "ultra"];
@@ -418,6 +419,31 @@ test("a resume that names no model or level sends neither, so Codex keeps the th
   await run({ spec: "continue", resumeThreadId: "thread-existing", workspace: process.cwd(), model: "gpt-6-sol", reasoningEffort: "low" });
   assert.equal(sent[1][sent[1].indexOf("--model") + 1], "gpt-6-sol");
   assert.ok(sent[1].includes('model_reasoning_effort="low"'));
+});
+
+test("on a custom provider no model or level is sent unless named, and a named one skips the catalog check", async () => {
+  const sent = [];
+  let catalogReads = 0;
+  const options = delegateOptions("thread-p");
+  const env = { CODEX_HOME: await codexHome('model_provider = "lmstudio"\n') };
+  const run = (args) =>
+    executeDelegate(
+      { spec: "x", workspace: process.cwd(), ...args },
+      {
+        ...options,
+        env,
+        readCatalog: async () => (catalogReads++, CATALOG),
+        runProcess: (opts) => (sent.push(opts.args), options.runProcess(opts)),
+      }
+    );
+  assert.equal((await run({})).status, "completed");
+  assert.ok(!sent[0].includes("--model"), sent[0].join(" "));
+  assert.ok(!sent[0].some((a) => a.startsWith("model_reasoning_effort=")), sent[0].join(" "));
+
+  assert.equal((await run({ model: "google/gemma-4-e4b", reasoningEffort: "high" })).status, "completed");
+  assert.equal(sent[1][sent[1].indexOf("--model") + 1], "google/gemma-4-e4b");
+  assert.ok(sent[1].includes('model_reasoning_effort="high"'));
+  assert.equal(catalogReads, 0);
 });
 
 test("CODEX_DELEGATE_FULL_ACCESS=1 or true runs with the sandbox and reviewer off, and anything else keeps them", async () => {

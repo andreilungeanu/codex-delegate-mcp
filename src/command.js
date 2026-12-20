@@ -233,7 +233,11 @@ function tomlString(value) {
   return JSON.stringify(String(value));
 }
 
-export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
+/**
+ * @param {any} raw
+ * @param {{ cwd?: string, provider?: string | null }} [options] provider: a non-OpenAI provider from Codex's config.
+ */
+export function validateDelegateInput(raw, { cwd = process.cwd(), provider = null } = {}) {
   if (!raw || typeof raw !== "object") throw codedError("invalid_input", "delegate args must be an object");
   const spec = String(raw.spec ?? "").trim();
   if (!spec) throw codedError("invalid_spec", "spec is required");
@@ -293,10 +297,12 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
     }
   }
 
-  // Left unset on a resume: Codex 0.178.0+ then runs the thread's own model and level.
+  // Left unset on a resume, where Codex 0.178.0+ runs the thread's own model and level, and on a custom
+  // provider, where it runs the config's.
+  const bridgeDefaults = !resumeThreadId && !provider;
   let model;
   if (raw.model == null) {
-    model = resumeThreadId ? undefined : DEFAULT_MODEL;
+    model = bridgeDefaults ? DEFAULT_MODEL : undefined;
   } else {
     const trimmed = String(raw.model).trim();
     if (!trimmed) throw codedError("invalid_model", "model must be a non-empty string when provided");
@@ -304,7 +310,7 @@ export function validateDelegateInput(raw, { cwd = process.cwd() } = {}) {
   }
 
   const reasoningEffort =
-    normalizeOptionalText(raw.reasoningEffort) ?? (resumeThreadId ? undefined : DEFAULT_REASONING_EFFORT);
+    normalizeOptionalText(raw.reasoningEffort) ?? (bridgeDefaults ? DEFAULT_REASONING_EFFORT : undefined);
 
   const fast = raw.fast === true;
 

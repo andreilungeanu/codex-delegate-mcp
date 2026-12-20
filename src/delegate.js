@@ -22,6 +22,7 @@ import { normalizeEditToolFiles } from "./edit-tool-files.js";
 import { createOperationRegistry } from "./ops.js";
 import { preflightReviewTarget, isGitRepo } from "./git-preflight.js";
 import { findCodexWorktree } from "./worktree.js";
+import { customProvider } from "./codex-config.js";
 import { codedError } from "./errors.js";
 
 // Under the ~2.5s an unknown model costs at the API. Not lower: a session's first call usually
@@ -64,7 +65,8 @@ export async function executeDelegate(rawArgs, options = {}) {
     );
   }
 
-  const request = validateDelegateInput(rawArgs, { cwd });
+  const provider = customProvider(env);
+  const request = validateDelegateInput(rawArgs, { cwd, provider });
 
   const controller = new AbortController();
   // A cancel waits for the run to settle, so "cancelled" means Codex has stopped. The stop is bounded.
@@ -122,7 +124,9 @@ export async function executeDelegate(rawArgs, options = {}) {
     }
     if (cancelled()) return cancelledBeforeSpawn();
     const commandArgs = codex.commandArgs ?? [];
-    const trusted = request.model
+    // A custom provider's models are not in the catalog Codex prints unless the provider supplies one, and
+    // Codex warns itself when it runs a model it has no metadata for.
+    const trusted = request.model && !provider
       ? await assertKnownModel(request.model, { command: codex.command, commandArgs, readCatalog, catalog })
       : catalog;
     if (cancelled()) return cancelledBeforeSpawn();

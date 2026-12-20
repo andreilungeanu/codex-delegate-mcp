@@ -53,7 +53,9 @@ refused before anything spawns.
 ## Models and effort
 
 The `model` and `reasoningEffort` fields list what the installed CLI advertised at server start;
-`doctor deep` lists each model's levels. When the catalog is readable, an unknown model is refused
+`doctor deep` lists each model's levels. On a custom provider (a top-level `model_provider` other
+than `openai` in Codex's `config.toml`), a new thread that omits either runs the config's, and any
+`model` is forwarded. Otherwise, when the catalog is readable, an unknown model is refused
 before the run, naming the ids the CLI advertises (a hidden id is accepted); otherwise the id is
 forwarded and Codex decides. The catalog omits some accepted levels: on CLI 0.156.1, `none` was
 accepted by luna and sol and refused by `gpt-6-astra`. On luna models, `ultra` lowers to plain

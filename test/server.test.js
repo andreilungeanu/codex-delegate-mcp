@@ -26,6 +26,7 @@ import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
 import { delegateOutputShape } from "./output-shapes.js";
 import { createOperationRegistry } from "../src/ops.js";
 import { executeDelegate } from "../src/delegate.js";
+import { codexHome } from "./fixtures/codex-home.mjs";
 
 // Through serveStdio, the production entry, in each MCP era it serves: a 2025-era host opens with
 // initialize; a 2026-07-28 one sends its identity and capabilities with every request.
@@ -694,6 +695,15 @@ test("with no catalog to read, the model and level fields point at doctor instea
       `Codex reasoning level. doctor deep:true lists each model's levels. ${EFFORT_OMITTED}`
     );
   }
+});
+
+test("on a custom provider the model and level fields name it and Codex's config instead of the catalog", async () => {
+  const catalog = [{ slug: DEFAULT_MODEL, visibility: "list", supported_reasoning_levels: [{ effort: "low" }] }];
+  const env = { CODEX_HOME: await codexHome('model_provider = "lmstudio"\n') };
+  const { shape } = buildServer({ catalog, env })._registeredTools.delegate.inputSchema;
+  const omitted = "Omitted, a new thread runs the one in Codex's config and a resume keeps the thread's.";
+  assert.equal(shape.model.description, `A model id the lmstudio provider in Codex's config serves. ${omitted}`);
+  assert.equal(shape.reasoningEffort.description, `Reasoning level. ${omitted}`);
 });
 
 test("the level field names no shortfall when every listed model reaches the top level", () => {

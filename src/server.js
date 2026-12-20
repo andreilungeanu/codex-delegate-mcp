@@ -19,6 +19,7 @@ import {
 import { executeDelegate as executeDelegateDefault } from "./delegate.js";
 import { runDoctor as runDoctorDefault } from "./doctor.js";
 import { readModelCatalog, listedSlugs, listedEfforts, modelEfforts } from "./model-catalog.js";
+import { customProvider } from "./codex-config.js";
 import { createOperationRegistry } from "./ops.js";
 import { installSignalCleanup } from "./shutdown.js";
 import { resolveCodex } from "./resolve-codex.js";
@@ -190,6 +191,7 @@ export async function readStartupCatalog({
 }
 
 const omitted = (value) => `Omitted, a new thread runs ${value} and a resume keeps the thread's.`;
+const OMITTED_ON_PROVIDER = "Omitted, a new thread runs the one in Codex's config and a resume keeps the thread's.";
 
 /**
  * What the CLI lists, default first. With no list to name, the field points at doctor
@@ -274,6 +276,7 @@ export function buildServer({
 } = {}) {
   // Tasks only on a 2026-07-28 instance: the SDK also lifts envelope keys off 2025-era requests.
   const servesTasks = era === "modern";
+  const provider = customProvider(env);
   const server = new McpServer(SERVER_INFO, {
     instructions: isFullAccess(env) ? FULL_ACCESS_INSTRUCTIONS : SERVER_INSTRUCTIONS,
     capabilities: {
@@ -316,11 +319,19 @@ export function buildServer({
         model: z
           .string()
           .optional()
-          .describe(`${describeModelField(catalog)} ${omitted(DEFAULT_MODEL)}`),
+          .describe(
+            provider
+              ? `A model id the ${provider} provider in Codex's config serves. ${OMITTED_ON_PROVIDER}`
+              : `${describeModelField(catalog)} ${omitted(DEFAULT_MODEL)}`
+          ),
         reasoningEffort: z
           .string()
           .optional()
-          .describe(`${describeEffortField(catalog)} ${omitted(DEFAULT_REASONING_EFFORT)}`),
+          .describe(
+            provider
+              ? `Reasoning level. ${OMITTED_ON_PROVIDER}`
+              : `${describeEffortField(catalog)} ${omitted(DEFAULT_REASONING_EFFORT)}`
+          ),
         fast: z.boolean().default(false).describe("Codex Fast mode; higher credit use."),
         webSearch: z.boolean().default(true).describe("Codex's built-in web search."),
         worktree: z
