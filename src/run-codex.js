@@ -72,8 +72,7 @@ export async function runCodexProcess({
   if (!Array.isArray(args)) throw new TypeError("args required");
   if (!resultFile) throw new TypeError("resultFile required");
 
-  let child;
-  let timedOut = false;
+  /** @type {"startup-timeout" | "hard-cap" | null} */
   let timeoutReason = null;
   let cancelled = false;
 
@@ -88,10 +87,6 @@ export async function runCodexProcess({
   // Keeps a UTF-8 character split across reads whole.
   const stderrDecoder = new StringDecoder("utf8");
 
-  const childEnv = { ...env };
-  // Recursion marker for nested delegate detection by the parent server.
-  childEnv.CODEX_DELEGATE_DEPTH = "1";
-
   await unlink(resultFile).catch(() => {});
 
   // Never the server's own stdin: that is the MCP channel, and Codex would read it into the prompt.
@@ -99,7 +94,8 @@ export async function runCodexProcess({
   const sendsStdin = typeof stdin === "string";
   const spawnOpts = {
     cwd,
-    env: childEnv,
+    // Recursion marker for nested delegate detection by the parent server.
+    env: { ...env, CODEX_DELEGATE_DEPTH: "1" },
     stdio: [sendsStdin ? "pipe" : "ignore", "pipe", "pipe"],
     windowsHide: true,
     shell: false,
@@ -107,7 +103,7 @@ export async function runCodexProcess({
   };
 
   if (signal?.aborted) return cancelledBeforeSpawn();
-  child = spawnImpl(command, args, spawnOpts);
+  const child = spawnImpl(command, args, spawnOpts);
 
   // An unhandled EPIPE or ERR_STREAM_DESTROYED on any pipe, or readline's re-emit of one, takes the
   // whole server down.
@@ -140,8 +136,7 @@ export async function runCodexProcess({
   /** @type {Promise<void> | null} */
   let stopping = null;
   let stopUnconfirmed = false;
-  const stop = ({ userCancel = false } = {}) => {
-    if (userCancel) cancelled = true;
+  const stop = () => {
     stopping ??= stopImpl(child).catch(() => false).then((confirmed) => {
       if (confirmed) return;
       stopUnconfirmed = true;
@@ -150,12 +145,14 @@ export async function runCodexProcess({
     });
   };
 
-  const onAbort = () => stop({ userCancel: true });
+  const onAbort = () => {
+    cancelled = true;
+    stop();
+  };
 
   const hardCapMs = timeoutMs > 0 ? timeoutMs : 0;
   const startedAt = Date.now();
   let lastActivityAt = startedAt;
-  let sawFirstEvent = false;
   let hardCapTimer;
   let startupTimer;
   let heartbeatTimer;
@@ -164,14 +161,10 @@ export async function runCodexProcess({
     clearTimeout(hardCapTimer);
     clearTimeout(startupTimer);
     clearInterval(heartbeatTimer);
-    hardCapTimer = undefined;
-    startupTimer = undefined;
-    heartbeatTimer = undefined;
   };
 
   const tripTimeout = (reason) => {
-    if (timedOut || cancelled) return;
-    timedOut = true;
+    if (timeoutReason || cancelled) return;
     timeoutReason = reason;
     stop();
   };
@@ -186,10 +179,7 @@ export async function runCodexProcess({
   // diagnostic or a stdout banner first. Both still count as activity for the heartbeat.
   const noteEvent = () => {
     noteActivity();
-    if (sawFirstEvent) return;
-    sawFirstEvent = true;
     clearTimeout(startupTimer);
-    startupTimer = undefined;
   };
 
   const heartbeat = () => {
@@ -232,7 +222,7 @@ export async function runCodexProcess({
     // Read at the exit, not after the drain: `interrupted` discards the final-message file, so a cancel
     // during the drain would throw away an answer Codex already wrote. A cancel that caused this exit
     // set its flag before the exit arrived.
-    interrupted = cancelled || timedOut || Boolean(signal?.aborted);
+    interrupted = cancelled || timeoutReason !== null || Boolean(signal?.aborted);
     // A hard cap firing during the drain would contradict the outcome just decided.
     clearTimers();
     // The pipes can still hold a turn.failed, which dropped would read as success. Bounded: whatever
@@ -246,31 +236,22 @@ export async function runCodexProcess({
     if (signal) signal.removeEventListener("abort", onAbort);
     rl.close();
     // Nothing reads these now, and something may still be writing to them.
-    child.stdout?.destroy();
-    child.stderr?.destroy();
+    child.stdout.destroy();
+    child.stderr.destroy();
   }
 
   // A cancel, a timeout, a failed turn and a non-zero exit outrank the file. Otherwise a run without a
   // readable file fails: `completed` never asserts an answer the bridge could not read.
-  const outcome = classifyOutcome({
-    interrupted,
-    timedOut,
-    timeoutReason,
-    turnStatus: events.turnStatus,
-    exitCode,
-  });
-
-  const final = await readFinalResult({
-    filePath: resultFile,
-    status: outcome.status,
-    exitCode,
-  });
-
-  const resultUnavailable = outcome.status === "completed" && !final.finalMessageAvailable;
-  const status = resultUnavailable ? "failed" : outcome.status;
-  const reason = resultUnavailable ? "result-unavailable" : outcome.reason;
-
-  const result = final.result;
+  let { status, reason } = classifyOutcome({ interrupted, timeoutReason, turnStatus: events.turnStatus, exitCode });
+  let result = "";
+  if (status === "completed") {
+    try {
+      // Read whole: the model's output limit bounds the file, and a partial read is a partial answer.
+      result = await readFile(resultFile, "utf8");
+    } catch {
+      [status, reason] = ["failed", "result-unavailable"];
+    }
+  }
 
   const stderrTail = meaningfulStderr(stderrText).slice(-STDERR_TAIL_CHARS);
 
@@ -279,7 +260,6 @@ export async function runCodexProcess({
 
   const warnings = buildRunWarnings({
     agentError,
-    timedOut,
     timeoutReason,
     startupMs,
     hardCapMs,
@@ -365,8 +345,7 @@ function createEventReducer({ emit, onThreadId }) {
 
   const reduce = (event) => {
     if (event?.type === "thread.started" && event.thread_id) {
-      const id = String(event.thread_id);
-      state.threadId = id;
+      state.threadId = String(event.thread_id);
       try {
         onThreadId?.(state.threadId);
       } catch {}
@@ -404,9 +383,7 @@ function createEventReducer({ emit, onThreadId }) {
       if (typeof item.type === "string" && !NOT_TOOL_CALLS.has(item.type)) recordToolCall(item);
       if (item.type === "command_execution") {
         // Not cut: a command is model output, bounded by the model's output limit.
-        const cmd = String(item.command || item.command_line || "")
-          .replace(/\s+/g, " ")
-          .trim();
+        const cmd = oneLine(item.command || item.command_line);
         if (started) {
           state.lastCommand = cmd || null;
           emit(cmd ? `running: ${cmd}` : "running command");
@@ -443,9 +420,7 @@ function createEventReducer({ emit, onThreadId }) {
       } else if (item.type === "error") {
         // Codex's own notices, on healthy runs too: a rerouted model (not the one asked for), a
         // deprecated setting (the next breaking CLI), missing metadata. Kept once each, by text.
-        const text = String(item.message || "")
-          .replace(/\s+/g, " ")
-          .trim();
+        const text = oneLine(item.message);
         if (text && !state.notices.includes(text)) state.notices.push(text);
       }
     }
@@ -454,10 +429,8 @@ function createEventReducer({ emit, onThreadId }) {
   return { state, handleLine };
 }
 
-function classifyOutcome({ interrupted, timedOut, timeoutReason, turnStatus, exitCode }) {
-  if (interrupted) {
-    return { status: "interrupted", reason: timedOut ? timeoutReason : "cancelled" };
-  }
+function classifyOutcome({ interrupted, timeoutReason, turnStatus, exitCode }) {
+  if (interrupted) return { status: "interrupted", reason: timeoutReason ?? "cancelled" };
   if (turnStatus === "failed") return { status: "failed", reason: "agent-error" };
   // Process died mid-turn: do not treat a partial --output-last-message as final.
   if (exitCode === 0 && turnStatus === "in_progress") {
@@ -473,12 +446,11 @@ function classifyOutcome({ interrupted, timedOut, timeoutReason, turnStatus, exi
 /** Every warning the run itself can raise, in the order the caller reads them. */
 function buildRunWarnings({
   agentError,
-  timedOut,
   timeoutReason,
   startupMs,
   hardCapMs,
   nonSuccessfulItems,
-  notices = [],
+  notices,
   stopUnconfirmed,
   pid,
   drainEscaped,
@@ -488,11 +460,11 @@ function buildRunWarnings({
 }) {
   const warnings = [];
   if (agentError) warnings.push(`Codex error: ${agentError}`);
-  if (timedOut && timeoutReason === "startup-timeout") {
+  if (timeoutReason === "startup-timeout") {
     warnings.push(
       `Codex produced no output within ${startupMs}ms of spawning. Run doctor to check the CLI resolves and is logged in; raise CODEX_DELEGATE_STARTUP_MS on a slow machine.`
     );
-  } else if (timedOut && timeoutReason === "hard-cap") {
+  } else if (timeoutReason === "hard-cap") {
     warnings.push(`Hard-cap timeout after ${hardCapMs}ms. Ask the user before retrying with a higher timeoutMs.`);
   }
   // Only on a run that broke: most healthy runs recover from a failed call, and a warning on every run
@@ -724,24 +696,4 @@ export function readAgentError(source) {
   // Not cut: the part that says why the run failed — a rejected model, a quota and when it resets, an
   // exceeded limit — can sit anywhere in the message.
   return message;
-}
-
-/**
- * Read whole: the model's output limit bounds the file, and a partial read is a partial answer.
- *
- * @param {{
- *   filePath?: string,
- *   status?: string,
- *   exitCode?: number | null,
- * }} [options]
- */
-async function readFinalResult({ filePath, status, exitCode } = {}) {
-  if (status !== "completed" || exitCode !== 0) {
-    return { result: "", finalMessageAvailable: false };
-  }
-  try {
-    return { result: await readFile(filePath, "utf8"), finalMessageAvailable: true };
-  } catch {
-    return { result: "", finalMessageAvailable: false };
-  }
 }
