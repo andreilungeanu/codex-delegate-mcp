@@ -2,12 +2,8 @@ import process from "node:process";
 import os from "node:os";
 import path from "node:path";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { codexHome } from "./codex-config.js";
-import { system32 } from "./windows.js";
-
-const execFileAsync = promisify(execFile);
+import { programsOnPath, runProgram } from "./programs.js";
 
 class CodexResolveError extends Error {
   constructor(message, { code = "codex_resolve_failed", details = {} } = {}) {
@@ -18,193 +14,134 @@ class CodexResolveError extends Error {
   }
 }
 
+const UNUSABLE_SHIM =
+  "Codex on PATH is a .cmd shim that cannot be spawned directly; install the standalone Codex or set CODEX_DELEGATE_COMMAND to codex.exe.";
+
 /**
  * Resolved on every call, never cached: `codex update` installs the new release beside the old one,
  * which stays on disk, and a stored path would run the old CLI, without its new models, until a restart.
- * The lookup costs ~80ms on Windows (`where` plus `codex --version`). Aborting `signal` kills the probe.
+ * The cost is one `codex --version`. Aborting `signal` kills it.
  *
- * @param {{ env?: NodeJS.ProcessEnv, platform?: string, homeDir?: string, runVersion?: any, lookupOnPath?: any, signal?: AbortSignal }} [options]
+ * @param {{ env?: NodeJS.ProcessEnv, platform?: string, homeDir?: string, runVersion?: any, lookupOnPath?: typeof codexOnPath, signal?: AbortSignal }} [options]
  */
 export async function resolveCodex({
   env = process.env,
   platform = process.platform,
   homeDir = os.homedir(),
   runVersion = defaultRunVersion,
-  lookupOnPath = whichOnPath,
+  lookupOnPath = codexOnPath,
   signal,
 } = {}) {
-  const warnings = [];
-  const candidates = [];
+  /** @param {{ command: string, commandArgs?: string[], source: string, shim?: string }} candidate */
+  const probe = async ({ command, commandArgs = [], source, shim }) => {
+    // Reported, never gated on: a floor could only say "older than what was tested", and refusing an
+    // install on that basis breaks setups that work.
+    const version = parseVersion(await runVersion(command, commandArgs, { signal }));
+    // commandArgs go before every Codex argument: the bin script when an npm shim resolves to node.
+    return { command, commandArgs, source, ...(shim ? { shim } : {}), version: version ? version.join(".") : null };
+  };
 
   const override = String(env.CODEX_DELEGATE_COMMAND || "").trim();
   if (override) {
-    if (!path.isAbsolute(override)) {
+    const pinned = pinnedCommand(override, platform);
+    try {
+      return await probe({ ...pinned, source: "override" });
+    } catch (err) {
+      // A pinned binary is used as given: another install in its place runs a CLI nobody chose.
       throw new CodexResolveError(
-        `CODEX_DELEGATE_COMMAND must be an absolute path (got "${override}").`,
-        { code: "override_not_absolute" }
+        `CODEX_DELEGATE_COMMAND failed its version probe: ${override} (${err?.message || err})`,
+        { code: "override_probe_failed", details: { ...err?.details } }
       );
     }
-    if (!existsSync(override) || !statSync(override).isFile()) {
-      throw new CodexResolveError(`CODEX_DELEGATE_COMMAND not found: ${override}`, {
-        code: "override_missing",
-      });
-    }
-    // A pinned npm or pnpm shim runs its target, as one on PATH does.
-    const shimTarget = platform === "win32" && /\.cmd$/i.test(override) ? readCmdShim(override) : null;
-    candidates.push(
-      shimTarget
-        ? { ...shimTarget, source: "override", shim: override }
-        : { command: override, source: "override" }
-    );
   }
 
+  let failure = null;
   // Codex's installer uses CODEX_HOME. ~/.codex still counts, for a CODEX_HOME set after the install.
   const standalone =
     findNewestStandalone(codexHome(env, homeDir), platform) ?? findNewestStandalone(codexHome({}, homeDir), platform);
-  if (standalone) candidates.push({ command: standalone, source: "standalone" });
-
-  const pathLookup = await lookupOnPath("codex", platform, env, { signal });
-  const which = typeof pathLookup === "string" ? pathLookup : pathLookup?.command;
-  if (typeof pathLookup === "object" && pathLookup?.unusable) {
-    warnings.push(
-      "Codex on PATH is a .cmd shim that cannot be spawned directly; install the standalone Codex or set CODEX_DELEGATE_COMMAND to codex.exe."
-    );
+  if (standalone) {
+    try {
+      return await probe({ command: standalone, source: "standalone" });
+    } catch (err) {
+      failure = err;
+    }
+    // A cancel ends resolution here: PATH is not probed.
+    signal?.throwIfAborted();
   }
-  if (which) {
-    if (platform === "win32" && standalone) {
-      warnings.push(
-        "Preferring the standalone Codex binary on Windows: a PATH entry can be a wrapper rather than a directly spawnable executable."
-      );
-    } else {
-      const shimTarget = typeof pathLookup === "object" ? pathLookup : null;
-      candidates.push({
-        command: which,
-        commandArgs: shimTarget?.commandArgs ?? [],
-        source: "path",
-        ...(shimTarget?.shim ? { shim: shimTarget.shim } : {}),
-      });
+
+  const onPath = lookupOnPath(platform, env);
+  if (onPath?.command) {
+    try {
+      return await probe({ ...onPath, source: "path" });
+    } catch (err) {
+      failure = err;
     }
   }
 
-  if (!candidates.length) {
-    // The warnings are the diagnosis: the shim note is written for exactly this
-    // machine, and "not found" alone gives it nothing to act on.
+  // The note is the diagnosis on a machine whose only codex is a shim nothing can run.
+  const notes = onPath && !onPath.command ? { warnings: [UNUSABLE_SHIM] } : {};
+  if (!failure) {
     throw new CodexResolveError(
       "Codex CLI not found. Install Codex, or set CODEX_DELEGATE_COMMAND to an absolute binary path.",
-      { code: "not_found", details: warnings.length ? { warnings } : {} }
+      { code: "not_found", details: notes }
     );
   }
+  if (!notes.warnings) throw failure;
+  throw new CodexResolveError(failure.message, { code: failure.code, details: { ...failure.details, ...notes } });
+}
 
-  let lastError = null;
-  for (const candidate of candidates) {
-    // A cancel ends resolution here: no further candidate is probed.
-    signal?.throwIfAborted();
-    try {
-      // Reported, never gated on: a floor could only say "older than what was tested", and refusing an
-      // install on that basis breaks setups that work.
-      const commandArgs = candidate.commandArgs ?? [];
-      const version = parseVersion(await runVersion(candidate.command, commandArgs, { signal }));
-      return {
-        command: candidate.command,
-        // Go before every Codex argument: the bin script when an npm shim resolves to node.
-        commandArgs,
-        source: candidate.source,
-        ...(candidate.shim ? { shim: candidate.shim } : {}),
-        version: version ? formatVersion(version) : null,
-        warnings,
-      };
-    } catch (err) {
-      // A pinned binary is used as given: another install in its place runs a CLI nobody chose.
-      // The notes describe those other installs, so they stay off this error.
-      if (candidate.source === "override") {
-        throw new CodexResolveError(
-          `CODEX_DELEGATE_COMMAND failed its version probe: ${override} (${err?.message || err})`,
-          { code: "override_probe_failed", details: { ...err?.details } }
-        );
-      }
-      lastError = err;
-    }
+/** What CODEX_DELEGATE_COMMAND names: a binary, or the target of an npm or pnpm shim. */
+function pinnedCommand(override, platform) {
+  if (!path.isAbsolute(override)) {
+    throw new CodexResolveError(`CODEX_DELEGATE_COMMAND must be an absolute path (got "${override}").`, {
+      code: "override_not_absolute",
+    });
   }
-
-  // Re-wrapped only to carry the notes; the message and code stay the probe's.
-  if (!warnings.length) throw lastError;
-  throw new CodexResolveError(lastError.message || "Failed to resolve a usable Codex CLI.", {
-    code: lastError.code ?? "codex_resolve_failed",
-    details: { ...lastError.details, warnings },
-  });
+  if (!existsSync(override) || !statSync(override).isFile()) {
+    throw new CodexResolveError(`CODEX_DELEGATE_COMMAND not found: ${override}`, { code: "override_missing" });
+  }
+  const target = platform === "win32" && /\.cmd$/i.test(override) ? readCmdShim(override) : null;
+  return target ? { ...target, shim: override } : { command: override };
 }
 
 function findNewestStandalone(home, platform) {
   const releases = path.join(home, "packages", "standalone", "releases");
-  if (!existsSync(releases)) return null;
   let names;
   try {
     names = readdirSync(releases);
   } catch {
-    // A file, a broken symlink, or a directory we cannot list: same answer as
-    // a missing tree, so the override and PATH still get a turn.
     return null;
   }
-  let best = null;
-  let bestVer = null;
+  const binary = platform === "win32" ? "codex.exe" : "codex";
+  let newest = null;
   for (const name of names) {
-    const ver = parseVersion(name);
-    if (!ver) continue;
-    const bin = path.join(
-      releases,
-      name,
-      "bin",
-      platform === "win32" ? "codex.exe" : "codex"
-    );
-    if (!existsSync(bin)) continue;
-    if (!bestVer || compareSemver(ver, bestVer) > 0) {
-      bestVer = ver;
-      best = bin;
-    }
+    const version = parseVersion(name);
+    if (!version || (newest && compareSemver(version, newest.version) <= 0)) continue;
+    const command = path.join(releases, name, "bin", binary);
+    if (existsSync(command)) newest = { version, command };
   }
-  return best;
+  return newest?.command ?? null;
 }
 
 /**
- * @param {string} command
+ * The codex on PATH, or null. `command` is null when all PATH has is a .cmd shim whose target cannot be read.
+ *
  * @param {string} platform
  * @param {NodeJS.ProcessEnv} env
- * @param {{ run?: any, signal?: AbortSignal }} [options]
- * @returns {Promise<string | { command: string | null, commandArgs?: string[], shim?: string, unusable?: boolean } | null>}
+ * @returns {{ command: string | null, commandArgs?: string[], shim?: string } | null}
  */
-export async function whichOnPath(command, platform, env, { run = execFileAsync, signal } = {}) {
-  // `$PATH:` keeps `where` out of its current directory, which it otherwise searches first.
-  const [probe, pattern] = platform === "win32" ? [system32("where.exe"), `$PATH:${command}`] : ["which", command];
-  let stdout;
-  try {
-    // SIGKILL: SIGTERM is catchable and would outlive the timeout.
-    ({ stdout } = await run(probe, [pattern], {
-      encoding: "utf8",
-      env,
-      signal,
-      timeout: 5000,
-      killSignal: "SIGKILL",
-      windowsHide: true,
-      shell: false,
-    }));
-  } catch {
-    return null;
-  }
-  const lines = String(stdout || "")
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (platform !== "win32") return lines[0] || null;
-
-  const executable = lines.find((line) => /\.exe$/i.test(line));
-  if (executable) return executable;
+export function codexOnPath(platform, env) {
+  const [command] = programsOnPath(platform === "win32" ? "codex.exe" : "codex", env);
+  if (command) return { command };
+  if (platform !== "win32") return null;
   // An npm or pnpm codex.cmd runs bin/codex.js with node. Its target runs directly: the .cmd needs
   // cmd.exe, which would parse the caller's text in the argv.
-  for (const line of lines) {
-    const target = /\.cmd$/i.test(line) ? readCmdShim(line) : null;
-    if (target) return { ...target, shim: line };
+  const shims = programsOnPath("codex.cmd", env);
+  for (const shim of shims) {
+    const target = readCmdShim(shim);
+    if (target) return { ...target, shim };
   }
-  return lines.length ? { command: null, unusable: true } : null;
+  return shims.length ? { command: null } : null;
 }
 
 /**
@@ -212,7 +149,7 @@ export async function whichOnPath(command, platform, env, { run = execFileAsync,
  * target gets this server's node, as the shim does when no node.exe sits beside it.
  * @returns {{ command: string, commandArgs: string[] } | null}
  */
-function readCmdShim(file, nodePath = process.execPath) {
+function readCmdShim(file) {
   let text;
   try {
     if (statSync(file).size > 64 * 1024) return null;
@@ -229,21 +166,14 @@ function readCmdShim(file, nodePath = process.execPath) {
     return null;
   }
   if (/\.exe$/i.test(target)) return { command: target, commandArgs: [] };
-  if (/\.[cm]?js$/i.test(target)) return { command: nodePath, commandArgs: [target] };
+  if (/\.[cm]?js$/i.test(target)) return { command: process.execPath, commandArgs: [target] };
   return null;
 }
 
 /** @param {string} command @param {string[]} [commandArgs] @param {{ signal?: AbortSignal }} [options] */
 async function defaultRunVersion(command, commandArgs = [], { signal } = {}) {
   try {
-    const { stdout, stderr } = await execFileAsync(command, [...commandArgs, "--version"], {
-      encoding: "utf8",
-      signal,
-      timeout: 5000,
-      killSignal: "SIGKILL",
-      windowsHide: true,
-      shell: false,
-    });
+    const { stdout, stderr } = await runProgram(command, [...commandArgs, "--version"], { signal, timeout: 5000 });
     return `${stdout || ""}${stderr || ""}`;
   } catch (err) {
     // execFile reports its own timeout as a kill with no code.
@@ -269,8 +199,4 @@ export function compareSemver(a, b) {
     if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
   }
   return 0;
-}
-
-function formatVersion([maj, min, pat]) {
-  return `${maj}.${min}.${pat}`;
 }

@@ -1,6 +1,6 @@
 import process from "node:process";
 import { execFile } from "node:child_process";
-import { system32 } from "./windows.js";
+import { system32 } from "./programs.js";
 
 export function isChildAlive(child) {
   return child && child.exitCode === null && child.signalCode === null;

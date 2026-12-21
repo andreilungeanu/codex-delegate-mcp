@@ -115,7 +115,6 @@ export async function executeDelegate(rawArgs, options = {}) {
       throw codedError("invalid_workspace", `worktree needs a git repository, and ${request.workspace} is not one.`);
     }
     if (cancelled()) return cancelledBeforeSpawn();
-    // Resolver notes describe the setup, not this run — doctor reports them when resolution fails.
     try {
       codex = await resolve({ env, signal: controller.signal });
     } catch (err) {

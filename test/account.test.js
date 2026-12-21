@@ -150,7 +150,7 @@ test("doctor deep files the plan under auth and the windows under usage", async 
     deep: true,
     workspace: process.cwd(),
     env: {},
-    resolve: () => ({ command: "/bin/codex", source: "standalone", version: "0.171.0", warnings: [] }),
+    resolve: () => ({ command: "/bin/codex", source: "standalone", version: "0.171.0" }),
     execFileImpl: async (_cmd, args) => (args.join(" ") === "login status"
       ? { stdout: "Logged in using ChatGPT", stderr: "" }
       : { stdout: "--json --output-last-message", stderr: "" }),
@@ -166,7 +166,7 @@ test("doctor deep files the plan under auth and the windows under usage", async 
     deep: true,
     workspace: process.cwd(),
     env: {},
-    resolve: () => ({ command: "/bin/codex", source: "standalone", version: "0.171.0", warnings: [] }),
+    resolve: () => ({ command: "/bin/codex", source: "standalone", version: "0.171.0" }),
     execFileImpl: async () => ({ stdout: "Logged in using ChatGPT --json --output-last-message", stderr: "" }),
     readUsage: async () => null,
   });

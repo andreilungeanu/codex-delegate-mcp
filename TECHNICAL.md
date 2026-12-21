@@ -68,17 +68,17 @@ If a task legitimately runs longer, raise `timeoutMs` on the call.
 ## Codex resolution
 
 A set `CODEX_DELEGATE_COMMAND` is the only candidate. Otherwise resolution tries the newest
-standalone install under `$CODEX_HOME/packages/standalone/releases/`, then under `~/.codex`, then
-`codex` on `PATH`.
+standalone install under `$CODEX_HOME/packages/standalone/releases/`, or under `~/.codex` when that
+holds none. `PATH` is searched when there is no standalone install or its `--version` fails.
 
-On Windows the standalone binary wins whenever both are present, because a `PATH` entry can be
-a `.cmd` shim, which cannot be spawned without a shell. With only an npm or pnpm shim on `PATH`,
-the bridge runs the shim's own target instead: `node` with `@openai/codex/bin/codex.js`. If
-resolution looks wrong, run
-the `doctor` tool — it re-resolves from scratch and reports what it found.
+On Windows a `codex.exe` on `PATH` comes before an npm or pnpm `codex.cmd`, which cannot be spawned
+without a shell: the bridge runs the shim's own target instead, `node` with
+`@openai/codex/bin/codex.js`. If resolution looks wrong, run the `doctor` tool — it re-resolves from
+scratch and reports what it found.
 
-On Windows the bridge finds `codex` and `git` on `PATH` alone and runs `where` and `taskkill` from
-`System32`, so a program of that name in the workspace or the server's own directory is not run.
+The bridge reads `PATH` itself and skips its relative entries. On Windows it finds `git` the same way
+and runs `taskkill` from `System32`, so a program of that name in the workspace or the server's own
+directory is not run.
 
 ## Environment variables
 
@@ -105,7 +105,7 @@ when `delegate` is called, the call is refused — a delegated agent must not sp
 | `src/command.js` | Defines modes and defaults, validates delegate input, and builds the `codex exec` argument vector and stdin prompt for initial, resumed, and review runs. |
 | `src/run-codex.js` | Spawns Codex, consumes its JSONL output, reports progress, collects thread, usage, tool-call and edit-tool metadata, reads the final-message file, and classifies the completed process result. |
 | `src/proc.js` | Tests child-process liveness and stops a process tree within a bounded wait. |
-| `src/windows.js` | Finds Windows programs on `PATH` or in `System32`, never in the current directory. |
+| `src/programs.js` | Finds programs on `PATH` or in `System32`, never in the current directory, and runs short ones for their output within a timeout. |
 | `src/shutdown.js` | Cancels every delegation, then exits, when the host goes away. |
 | `src/tasks.js` | Keeps the MCP tasks a `delegate` call is answered with, answers `tasks/get`, `tasks/update` and `tasks/cancel`, and keeps a finished task for an hour. |
 | `src/ops.js` | Tracks active delegations, assigns delegation IDs, associates running delegations with Codex thread IDs, and implements cancellation. |

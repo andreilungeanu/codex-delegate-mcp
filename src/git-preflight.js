@@ -2,7 +2,7 @@ import process from "node:process";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { codedError } from "./errors.js";
-import { fileOnPath } from "./windows.js";
+import { programsOnPath } from "./programs.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -85,7 +85,7 @@ export async function isGitRepo(workspace, execFileImpl = execFileAsync) {
 
 /** @param {string} workspace @param {any} [execFileImpl] */
 export function gitRunner(workspace, execFileImpl = execFileAsync) {
-  const command = process.platform === "win32" ? fileOnPath("git.exe") : "git";
+  const command = process.platform === "win32" ? programsOnPath("git.exe")[0] : "git";
   return async (args) => {
     if (!command) return { status: "unknown", stdout: "", stderr: "" };
     try {

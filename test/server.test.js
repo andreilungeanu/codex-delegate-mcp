@@ -362,7 +362,7 @@ test("an unknowable exit code does not cost the caller the whole result", async 
     {
       env: {},
       operationRegistry: createOperationRegistry(),
-      resolve: () => ({ command: "/bin/codex", version: "0.144.4", warnings: [] }),
+      resolve: () => ({ command: "/bin/codex", version: "0.144.4" }),
       runProcess: async () => ({
         status: "interrupted",
         reason: "hard-cap",
@@ -399,7 +399,7 @@ test("an unreadable CLI version does not cost the caller the whole result", asyn
     {
       env: {},
       operationRegistry: createOperationRegistry(),
-      resolve: () => ({ command: "/bin/codex", version: null, warnings: [] }),
+      resolve: () => ({ command: "/bin/codex", version: null }),
       runProcess: async () => ({
         status: "completed",
         exitCode: 0,

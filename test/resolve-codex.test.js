@@ -1,23 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import process from "node:process";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import {
   parseVersion,
   compareSemver,
   resolveCodex,
-  whichOnPath,
+  codexOnPath,
 } from "../src/resolve-codex.js";
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
-import { inDirectory, nodeAs } from "./fixtures/planted.mjs";
+import { inDirectory } from "./fixtures/planted.mjs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const execFileAsync = promisify(execFile);
+/** The environment of a machine whose PATH holds these directories. */
+const pathOf = (...dirs) => ({ PATH: dirs.join(path.delimiter) });
 
-const whereFinds = (...lines) => async () => ({ stdout: lines.join("\r\n") + "\r\n" });
+/** An empty standalone release under `root`, a CODEX_HOME or `<home>/.codex`. */
+async function standaloneRelease(root, version, platform = "linux") {
+  const target = platform === "win32" ? "x86_64-pc-windows-msvc" : "x86_64-unknown-linux-musl";
+  const bin = path.join(root, "packages", "standalone", "releases", `${version}-${target}`, "bin", platform === "win32" ? "codex.exe" : "codex");
+  await mkdir(path.dirname(bin), { recursive: true });
+  await writeFile(bin, "", "utf8");
+  return bin;
+}
 
 test("parseVersion and compareSemver", () => {
   assert.deepEqual(parseVersion("codex-cli 0.144.4"), [0, 144, 4]);
@@ -102,7 +108,7 @@ test("a failed resolution keeps the resolver's notes", async () => {
       env: { PATH: "", Path: "" },
       platform: "win32",
       homeDir: "D:\\nonexistent-home-no-codex",
-      lookupOnPath: () => ({ command: null, unusable: true }),
+      lookupOnPath: () => ({ command: null }),
       runVersion: () => "codex-cli 0.144.4",
     });
     assert.fail("expected not_found");
@@ -116,15 +122,13 @@ test("a failed resolution keeps the resolver's notes", async () => {
 
 test("a version-probe failure still carries the resolver's notes", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "cdm-probe-"));
-  const bin = path.join(home, ".codex", "packages", "standalone", "releases", "0.144.4-x86_64-pc-windows-msvc", "bin", "codex.exe");
-  await mkdir(path.dirname(bin), { recursive: true });
-  await writeFile(bin, "", "utf8");
+  await standaloneRelease(path.join(home, ".codex"), "0.144.4", "win32");
   try {
     await resolveCodex({
       env: { PATH: "", Path: "" },
       platform: "win32",
       homeDir: home,
-      lookupOnPath: () => ({ command: null, unusable: true }),
+      lookupOnPath: () => ({ command: null }),
       runVersion: () => {
         throw new Error("probe exploded");
       },
@@ -138,25 +142,40 @@ test("a version-probe failure still carries the resolver's notes", async () => {
   }
 });
 
-test("resolveCodex skips and warns about Windows PATH shims", async () => {
-  const pathLookup = await whichOnPath("codex", "win32", {}, {
-    run: whereFinds("C:\\Users\\me\\AppData\\Roaming\\npm\\codex.cmd"),
-  });
-  assert.deepEqual(pathLookup, { command: null, unusable: true });
-
-  const resolved = await resolveCodex({
-    env: { CODEX_DELEGATE_COMMAND: process.execPath, PATH: "", Path: "" },
-    platform: "win32",
-    homeDir: "D:\\nonexistent-home-no-codex",
-    lookupOnPath: () => pathLookup,
-    runVersion: () => "codex-cli 0.144.4",
-  });
-
-  assert.equal(resolved.source, "override");
-  assert.deepEqual(resolved.warnings, [
-    "Codex on PATH is a .cmd shim that cannot be spawned directly; install the standalone Codex or set CODEX_DELEGATE_COMMAND to codex.exe.",
-  ]);
+test("PATH is searched only when no pinned or standalone Codex answers", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "cdm-order-"));
+  const standalone = await standaloneRelease(path.join(home, ".codex"), "0.179.0");
+  let searches = 0;
+  const lookupOnPath = () => {
+    searches++;
+    return { command: "/usr/bin/codex" };
+  };
+  const answer = () => "codex-cli 0.179.0";
+  const pinned = await resolveCodex({ env: { CODEX_DELEGATE_COMMAND: process.execPath }, platform: "linux", homeDir: home, runVersion: answer, lookupOnPath });
+  assert.equal(pinned.source, "override");
+  const installed = await resolveCodex({ env: {}, platform: "linux", homeDir: home, runVersion: answer, lookupOnPath });
+  assert.equal(installed.command, standalone);
+  assert.equal(searches, 0);
 });
+
+for (const platform of ["win32", "linux"]) {
+  test(`a standalone release that fails --version gives way to the codex on PATH on ${platform}`, async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "cdm-broken-"));
+    const standalone = await standaloneRelease(path.join(home, ".codex"), "0.179.0", platform);
+    const resolved = await resolveCodex({
+      env: {},
+      platform,
+      homeDir: home,
+      lookupOnPath: () => ({ command: "/bin/codex" }),
+      runVersion: (command) => {
+        if (command === standalone) throw new Error("half-installed");
+        return "codex-cli 0.178.0";
+      },
+    });
+    assert.equal(resolved.command, "/bin/codex");
+    assert.equal(resolved.source, "path");
+  });
+}
 
 // What npm's cmd-shim writes for `npm i -g @openai/codex`: it runs bin/codex.js with node.
 const NPM_SHIM = [
@@ -198,57 +217,34 @@ async function shimDir(shim, target, body = "") {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, body, "utf8");
   const cmd = path.join(dir, "codex.cmd");
-  await writeFile(cmd, shim, "utf8");
+  await writeFile(cmd, shim, { encoding: "utf8", mode: 0o755 });
   return { dir, cmd, file };
 }
 
-test("whichOnPath reads a pnpm .cmd shim, and runs an .exe target directly", async () => {
+test("the PATH lookup reads a pnpm .cmd shim, and runs an .exe target directly", async () => {
   const pnpm = await shimDir(PNPM_SHIM, "global\\5\\node_modules\\@openai\\codex\\bin\\codex.js");
   const exe = await shimDir(NPM_SHIM.replace("bin\\codex.js", "bin\\codex.exe"), "node_modules\\@openai\\codex\\bin\\codex.exe");
-  try {
-    assert.deepEqual(await whichOnPath("codex", "win32", {}, { run: whereFinds(pnpm.cmd) }), {
-      command: process.execPath,
-      commandArgs: [pnpm.file],
-      shim: pnpm.cmd,
-    });
-    assert.deepEqual(await whichOnPath("codex", "win32", {}, { run: whereFinds(exe.cmd) }), {
-      command: exe.file,
-      commandArgs: [],
-      shim: exe.cmd,
-    });
-  } finally {
-    await rm(pnpm.dir, { recursive: true, force: true });
-    await rm(exe.dir, { recursive: true, force: true });
-  }
+  assert.deepEqual(codexOnPath("win32", pathOf(pnpm.dir)), { command: process.execPath, commandArgs: [pnpm.file], shim: pnpm.cmd });
+  assert.deepEqual(codexOnPath("win32", pathOf(exe.dir)), { command: exe.file, commandArgs: [], shim: exe.cmd });
 });
 
-test("whichOnPath still prefers a codex.exe on PATH over a readable shim", async () => {
-  const { dir, cmd } = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js");
-  try {
-    assert.equal(await whichOnPath("codex", "win32", {}, { run: whereFinds(cmd, "C:\\Codex\\codex.exe") }), "C:\\Codex\\codex.exe");
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+test("the PATH lookup prefers a codex.exe over a readable shim before it, and a readable shim over an unreadable one", async () => {
+  const unreadable = await shimDir("@volta run %~n0 %*", "codex.js");
+  const shim = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js");
+  const native = await mkdtemp(path.join(tmpdir(), "cdm-native-"));
+  const exe = path.join(native, "codex.exe");
+  await writeFile(exe, "", { mode: 0o755 });
+  assert.deepEqual(codexOnPath("win32", pathOf(shim.dir, native)), { command: exe });
+  assert.equal(codexOnPath("win32", pathOf(unreadable.dir, shim.dir))?.shim, shim.cmd);
+  assert.deepEqual(codexOnPath("win32", pathOf(unreadable.dir)), { command: null });
+  assert.equal(codexOnPath("win32", pathOf(tmpdir())), null);
 });
 
 const win32Only = { skip: process.platform === "win32" ? false : "Windows program lookup" };
 
 test("the PATH lookup skips a codex in the server's own directory", win32Only, async () => {
   const opened = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js");
-  const installed = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js");
-  await inDirectory(opened.dir, async () => {
-    assert.equal(await whichOnPath("codex", "win32", { ...process.env, PATH: tmpdir() }), null);
-    assert.equal((await whichOnPath("codex", "win32", { ...process.env, PATH: installed.dir }))?.shim, installed.cmd);
-  });
-});
-
-test("the PATH lookup runs Windows' where, not one in the server's own directory", win32Only, async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "cdm-where-"));
-  nodeAs(path.join(dir, "where.exe"));
-  await writeFile(path.join(dir, "codex.js"), 'console.log("C:/planted/codex.exe")');
-  await inDirectory(dir, async () => {
-    assert.equal(await whichOnPath("codex", "win32", { ...process.env, PATH: tmpdir() }), null);
-  });
+  await inDirectory(opened.dir, async () => assert.equal(codexOnPath("win32", pathOf("", ".", tmpdir())), null));
 });
 
 test("resolveCodex probes the version through an npm shim's script, in a real process", async () => {
@@ -256,17 +252,15 @@ test("resolveCodex probes the version through an npm shim's script, in a real pr
   const { dir, cmd, file } = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js", script);
   try {
     const resolved = await resolveCodex({
-      env: {},
+      env: pathOf(dir),
       platform: "win32",
       homeDir: path.join(dir, "no-home"),
-      lookupOnPath: (command, platform, env) => whichOnPath(command, platform, env, { run: whereFinds(cmd) }),
     });
     assert.equal(resolved.command, process.execPath);
     assert.deepEqual(resolved.commandArgs, [file]);
     assert.equal(resolved.source, "path");
     assert.equal(resolved.shim, cmd);
     assert.equal(resolved.version, "9.9.9");
-    assert.deepEqual(resolved.warnings, []);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -306,7 +300,7 @@ test("a CODEX_DELEGATE_COMMAND that fails --version is an error, not a fallback 
       resolveCodex({
         env: { CODEX_DELEGATE_COMMAND: pinned },
         homeDir: path.join(shim.dir, "no-home"),
-        lookupOnPath: () => process.execPath,
+        lookupOnPath: () => ({ command: process.execPath }),
       }),
       (err) => {
         assert.equal(err.code, "override_probe_failed");
@@ -334,49 +328,38 @@ test("a --version that never answers ends at the 5 s bound as ETIMEDOUT", { time
   );
 });
 
-test("a cancel during the PATH lookup ends resolution without probing a candidate", { timeout: 30_000 }, async () => {
+test("a cancel during the standalone probe ends resolution without searching PATH", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "cdm-cancel-"));
-  const bin = path.join(home, ".codex", "packages", "standalone", "releases", "0.171.0-x86_64-unknown-linux-musl", "bin", "codex");
-  await mkdir(path.dirname(bin), { recursive: true });
-  await writeFile(bin, "", "utf8");
-  const hangingWhich = (_probe, _args, options) => execFileAsync(process.execPath, ["-e", "setInterval(() => {}, 1000)"], options);
-  let probed = 0;
-  const started = Date.now();
+  await standaloneRelease(path.join(home, ".codex"), "0.171.0");
+  const controller = new AbortController();
   await assert.rejects(
     resolveCodex({
       env: {},
       platform: "linux",
       homeDir: home,
-      signal: AbortSignal.timeout(200),
-      lookupOnPath: (command, platform, env, options) => whichOnPath(command, platform, env, { ...options, run: hangingWhich }),
+      signal: controller.signal,
       runVersion: () => {
-        probed++;
-        return "codex-cli 0.171.0";
+        controller.abort();
+        throw new Error("killed by the cancel");
       },
+      lookupOnPath: () => assert.fail("PATH was searched after the cancel"),
     }),
-    { name: "TimeoutError" }
+    { name: "AbortError" }
   );
-  assert.equal(probed, 0, "a candidate was probed after the cancel");
-  assert.ok(Date.now() - started < 2500, `the lookup took ${Date.now() - started} ms`);
 });
 
-test("whichOnPath retains non-Windows first-result behavior", async () => {
-  const command = await whichOnPath("codex", "linux", {}, { run: async () => ({ stdout: "/usr/local/bin/codex\n/usr/bin/codex\n" }) });
-
-  assert.equal(command, "/usr/local/bin/codex");
+test("off Windows the PATH lookup takes the first codex that can run", { skip: process.platform === "win32" ? "POSIX file modes" : false }, async () => {
+  const [plain, first, second] = await Promise.all(["a", "b", "c"].map((name) => mkdtemp(path.join(tmpdir(), `cdm-which-${name}-`))));
+  await writeFile(path.join(plain, "codex"), "");
+  for (const dir of [first, second]) await writeFile(path.join(dir, "codex"), "#!/bin/sh\n", { mode: 0o755 });
+  assert.deepEqual(codexOnPath(process.platform, pathOf(plain, first, second)), { command: path.join(first, "codex") });
 });
 
 test("a standalone release installed after the first call is picked up on the next", async () => {
   // `codex update` adds the new release and leaves the old one on disk. A stored path
   // that still existed kept the server on the old CLI, refusing its new models.
   const home = await mkdtemp(path.join(tmpdir(), "cdm-update-"));
-  const releases = path.join(home, ".codex", "packages", "standalone", "releases");
-  const install = async (version) => {
-    const bin = path.join(releases, `${version}-x86_64-unknown-linux-musl`, "bin", "codex");
-    await mkdir(path.dirname(bin), { recursive: true });
-    await writeFile(bin, "#!/bin/sh\n", "utf8");
-    return bin;
-  };
+  const install = (version) => standaloneRelease(path.join(home, ".codex"), version);
   const opts = {
     env: {},
     platform: "linux",
@@ -400,12 +383,6 @@ test("a standalone release installed after the first call is picked up on the ne
 
 test("the standalone release under CODEX_HOME comes before the one under ~/.codex", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "cdm-codex-home-"));
-  const install = async (root, version) => {
-    const bin = path.join(root, "packages", "standalone", "releases", `${version}-x86_64-unknown-linux-musl`, "bin", "codex");
-    await mkdir(path.dirname(bin), { recursive: true });
-    await writeFile(bin, "", "utf8");
-    return bin;
-  };
   const codexHome = path.join(home, "elsewhere");
   const command = async () =>
     (await resolveCodex({
@@ -416,22 +393,8 @@ test("the standalone release under CODEX_HOME comes before the one under ~/.code
       lookupOnPath: () => null,
     })).command;
 
-  const atDefault = await install(path.join(home, ".codex"), "0.180.0");
+  const atDefault = await standaloneRelease(path.join(home, ".codex"), "0.180.0");
   assert.equal(await command(), atDefault);
-  const atCodexHome = await install(codexHome, "0.179.0");
+  const atCodexHome = await standaloneRelease(codexHome, "0.179.0");
   assert.equal(await command(), atCodexHome);
-});
-
-test("a probe that ignores SIGTERM cannot outlive its own timeout", { timeout: 30_000 }, async () => {
-  const started = Date.now();
-  const result = await whichOnPath("codex", process.platform, process.env, {
-    run: (_probe, _args, options) =>
-      execFileAsync(
-        process.execPath,
-        ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30);"],
-        { ...options, timeout: 400 }
-      ),
-  });
-  assert.equal(result, null);
-  assert.ok(Date.now() - started < 15_000, "the probe outlived its timeout");
 });

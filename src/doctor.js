@@ -77,7 +77,6 @@ export async function runDoctor({
       ...(resolved.shim ? { shim: resolved.shim } : {}),
       version: resolved.version,
     };
-    // Resolver notes are left out once it resolved: on Windows the loudest fires on every correct machine.
   } catch (err) {
     agent = { found: false, error: err?.message || String(err), code: err?.code };
     // On a failed resolution the notes name what this machine tried and why each path was refused.

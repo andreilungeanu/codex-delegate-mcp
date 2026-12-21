@@ -233,7 +233,7 @@ test("cancel reaches a task's run by its task id", async () => {
     realExecuteDelegate(input, {
       ...options,
       env: {},
-      resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0", warnings: [] }),
+      resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0" }),
     });
   const raw = await connectRaw({ executeDelegate, operationRegistry });
   try {

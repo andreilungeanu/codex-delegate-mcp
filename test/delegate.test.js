@@ -65,7 +65,7 @@ test("CODEX_DELEGATE_DEPTH=0 still refuses nesting", async () => {
         { spec: "x" },
         {
           env: { CODEX_DELEGATE_DEPTH: "0" },
-          resolve: () => ({ command: "x", version: "0.144.4", warnings: [] }),
+          resolve: () => ({ command: "x", version: "0.144.4" }),
         }
       ),
     (err) => err.code === "recursion_refused"
@@ -137,7 +137,7 @@ test("a resolved launcher script comes before the Codex args, in the run and the
           catalogProbe = opts;
           return CATALOG;
         },
-        resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0", warnings: [] }),
+        resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0" }),
         runProcess: (opts) => runCodexProcess({ ...opts, heartbeatMs: 0, drainMs: 60 }),
       }
     );
@@ -203,7 +203,7 @@ async function recordingCodex() {
   return {
     dir,
     started: () => existsSync(marker),
-    resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0", warnings: [] }),
+    resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0" }),
   };
 }
 
@@ -216,7 +216,7 @@ async function hangingCodex(threadId) {
     `console.log(JSON.stringify({ type: "thread.started", thread_id: ${JSON.stringify(threadId)} })); setInterval(() => {}, 1000);`,
     "utf8"
   );
-  return () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0", warnings: [] });
+  return () => ({ command: process.execPath, commandArgs: [script], version: "0.171.0" });
 }
 
 /** @param {Promise<any>} promise @param {string} what */
@@ -333,7 +333,7 @@ test("a cancel during the review preflight runs no Codex probe after it", async 
       },
       resolve: () => {
         resolved++;
-        return { command: "/bin/codex", version: "0.171.0", warnings: [] };
+        return { command: "/bin/codex", version: "0.171.0" };
       },
     }
   );
@@ -536,18 +536,6 @@ test("executeDelegate plan mode fails with result-unavailable on non-JSON", asyn
   assert.equal(result.reason, "result-unavailable");
   assert.equal(result.plan, undefined);
   assert.equal(result.result, "");
-});
-
-test("resolver setup notes stay out of the per-run warnings", async () => {
-  const options = delegateOptions("tid-w");
-  options.resolve = () => ({
-    command: "/bin/codex",
-    version: "0.145.0",
-    source: "standalone",
-    warnings: ["Preferring the standalone Codex binary on Windows."],
-  });
-  const result = await executeDelegate({ spec: "hi", workspace: process.cwd() }, options);
-  assert.equal(result.warnings, undefined);
 });
 
 // E2BIG: a review brief past the OS limit on Linux or macOS, where the bridge sets no cap of its own.
@@ -1010,7 +998,7 @@ async function itemsCodex(items) {
     ].join("\n"),
     "utf8"
   );
-  return () => ({ command: process.execPath, commandArgs: [script], version: "0.175.0", warnings: [] });
+  return () => ({ command: process.execPath, commandArgs: [script], version: "0.175.0" });
 }
 
 for (const [name, items, execution] of [

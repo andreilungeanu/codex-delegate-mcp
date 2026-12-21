@@ -192,17 +192,13 @@ test("a workload identity login is named as one, without its account ids", async
   }
 });
 
-test("doctor leaves out a resolved CLI's notes, and reports the recursion guard and env knobs only when set", async () => {
+test("doctor reports the recursion guard and env knobs only when set", async () => {
   const out = await runDoctor(
     options({
-      resolve: () => ({ ...resolved, warnings: ["Preferring the standalone Codex binary on Windows."] }),
       env: { CODEX_DELEGATE_DEPTH: "1", CODEX_DELEGATE_STARTUP_MS: "90000", CODEX_DELEGATE_FULL_ACCESS: "1", UNRELATED: "x" },
     })
   );
 
-  // The note fires on every ordinary Windows setup.
-  assert.equal("notes" in out.agent, false);
-  assert.deepEqual(out.warnings, []);
   assert.deepEqual(out.recursionGuard, { depth: "1" });
   assert.deepEqual(out.env, { CODEX_DELEGATE_STARTUP_MS: "90000", CODEX_DELEGATE_FULL_ACCESS: "1" });
 
@@ -294,7 +290,7 @@ test("doctor runs login, help and catalog probes through a resolved launcher scr
       deep: true,
       readUsage: async () => null,
       readLatest: async () => null,
-      resolve: () => ({ command: process.execPath, commandArgs: [script], source: "path", version: "0.171.0", warnings: [] }),
+      resolve: () => ({ command: process.execPath, commandArgs: [script], source: "path", version: "0.171.0" }),
     });
     assert.deepEqual(out.agent.commandArgs, [script]);
     assert.deepEqual(out.auth, { status: "ok", method: "chatgpt" });
