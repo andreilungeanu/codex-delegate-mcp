@@ -13,8 +13,8 @@ test("the catalog is read from the CLI, hidden models included", async () => {
   let seen = null;
   const models = await readModelCatalog({
     command: "/bin/codex",
-    execFileImpl: async (command, args, options) => {
-      seen = { command, args, options };
+    execFileImpl: async (command, args) => {
+      seen = { command, args };
       return { stdout: CATALOG, stderr: "" };
     },
   });
@@ -23,7 +23,6 @@ test("the catalog is read from the CLI, hidden models included", async () => {
   // --bundled answers differently — it hides gpt-5.4 and lists a gpt-5.2 the live dump
   // does not have — so a model refused on its word would be one the CLI would have run.
   assert.ok(!seen.args.includes("--bundled"));
-  assert.equal(seen.options.shell, false);
   assert.deepEqual(catalogSlugs(models), ["gpt-5.6-terra", "codex-auto-review"]);
   assert.deepEqual(listedSlugs(models), ["gpt-5.6-terra"]);
 });

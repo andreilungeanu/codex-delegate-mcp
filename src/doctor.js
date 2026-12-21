@@ -1,9 +1,7 @@
 import process from "node:process";
-import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { resolveCodex, parseVersion, compareSemver } from "./resolve-codex.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, isFullAccess } from "./command.js";
 import { readModelCatalog, modelEfforts } from "./model-catalog.js";
@@ -11,8 +9,7 @@ import { readRateLimits, describeUsage } from "./account.js";
 import { isGitRepo } from "./git-preflight.js";
 import { readPackageVersion } from "./version.js";
 import { customProvider } from "./codex-config.js";
-
-const execFileAsync = promisify(execFile);
+import { runProgram } from "./programs.js";
 
 /** Reported when set: each changes how a delegation runs. CODEX_DELEGATE_DEPTH is recursionGuard. */
 const ENV_KNOBS = ["CODEX_DELEGATE_COMMAND", "CODEX_DELEGATE_STARTUP_MS", "CODEX_DELEGATE_HARD_CAP_MS", "CODEX_DELEGATE_FULL_ACCESS"];
@@ -57,7 +54,7 @@ export async function runDoctor({
   resolve = resolveCodex,
   env = process.env,
   getClientInfo,
-  execFileImpl = execFileAsync,
+  execFileImpl = runProgram,
   readUsage = readRateLimits,
   readLatest = readLatestCodexVersion,
   readVersion = readPackageVersion,
@@ -206,14 +203,7 @@ async function describeWorkspace(workspace, warnings, execFileImpl) {
 }
 
 function runCodex(agent, args, execFileImpl, timeout = PROBE_TIMEOUT_MS) {
-  return execFileImpl(agent.command, [...(agent.commandArgs ?? []), ...args], {
-    encoding: "utf8",
-    timeout,
-    // SIGKILL: SIGTERM is catchable and would outlive the timeout.
-    killSignal: "SIGKILL",
-    windowsHide: true,
-    shell: false,
-  });
+  return execFileImpl(agent.command, [...(agent.commandArgs ?? []), ...args], { timeout });
 }
 
 /** `codex login status` exits 0 when logged in and non-zero when not. */

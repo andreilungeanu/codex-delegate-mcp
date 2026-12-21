@@ -1,10 +1,6 @@
 import process from "node:process";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { codedError } from "./errors.js";
-import { programsOnPath } from "./programs.js";
-
-const execFileAsync = promisify(execFile);
+import { programsOnPath, runProgram } from "./programs.js";
 
 const NOT_A_REPOSITORY = /not a git repository/;
 
@@ -21,7 +17,7 @@ const NOT_A_REPOSITORY = /not a git repository/;
 export async function preflightReviewTarget({
   workspace,
   reviewTarget,
-  execFileImpl = execFileAsync,
+  execFileImpl = runProgram,
 } = {}) {
   if (!reviewTarget || !workspace) return;
   const git = gitRunner(workspace, execFileImpl);
@@ -76,15 +72,14 @@ async function requireResolvable(git, workspace, ref, field) {
 }
 
 /** Reports whether `workspace` is inside a work tree, or null when git cannot say. */
-export async function isGitRepo(workspace, execFileImpl = execFileAsync) {
-  if (!workspace) return null;
+export async function isGitRepo(workspace, execFileImpl = runProgram) {
   const { status, stderr } = await gitRunner(workspace, execFileImpl)(["rev-parse", "--git-dir"]);
   if (status === "yes") return true;
   return status === "no" && NOT_A_REPOSITORY.test(stderr) ? false : null;
 }
 
 /** @param {string} workspace @param {any} [execFileImpl] */
-export function gitRunner(workspace, execFileImpl = execFileAsync) {
+export function gitRunner(workspace, execFileImpl = runProgram) {
   const command = process.platform === "win32" ? programsOnPath("git.exe")[0] : "git";
   return async (args) => {
     if (!command) return { status: "unknown", stdout: "", stderr: "" };
@@ -92,14 +87,9 @@ export function gitRunner(workspace, execFileImpl = execFileAsync) {
       // Paging needs no flag: git only pages to a terminal, and execFile gives it a pipe.
       const { stdout } = await execFileImpl(command, args, {
         cwd: workspace,
-        encoding: "utf8",
         // Refuses a prompt on stdin that is not there, and keeps git's messages in English to be matched.
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
         timeout: 5000,
-        // SIGTERM is catchable and would outlive the timeout.
-        killSignal: "SIGKILL",
-        windowsHide: true,
-        shell: false,
       });
       return { status: "yes", stdout: String(stdout ?? ""), stderr: "" };
     } catch (err) {

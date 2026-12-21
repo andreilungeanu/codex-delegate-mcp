@@ -1,7 +1,4 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
+import { runProgram } from "./programs.js";
 
 /** The catalog grows with every model Codex ships; execFile's 1 MB default maxBuffer would fail the read. */
 const MAX_CATALOG_BYTES = 8 * 1024 * 1024;
@@ -15,19 +12,14 @@ const MAX_CATALOG_BYTES = 8 * 1024 * 1024;
  * @param {{ command?: string | null, commandArgs?: string[], execFileImpl?: any, timeoutMs?: number }} options
  * @returns {Promise<any[] | null>}
  */
-export async function readModelCatalog({ command, commandArgs = [], execFileImpl = execFileAsync, timeoutMs = 8000 }) {
+export async function readModelCatalog({ command, commandArgs = [], execFileImpl = runProgram, timeoutMs = 8000 }) {
   if (!command) return null;
   let stdout = "";
   try {
     // Not `--bundled`: it skips the fetch and answers a different catalog, which could refuse a model
     // the live CLI runs.
     ({ stdout } = await execFileImpl(command, [...commandArgs, "debug", "models"], {
-      encoding: "utf8",
       timeout: timeoutMs,
-      // SIGKILL: SIGTERM is catchable and would outlive the timeout.
-      killSignal: "SIGKILL",
-      windowsHide: true,
-      shell: false,
       maxBuffer: MAX_CATALOG_BYTES,
     }));
   } catch {
