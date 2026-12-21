@@ -171,26 +171,14 @@ export async function executeDelegate(rawArgs, options = {}) {
 
   warnings.push(...(processResult.warnings || []));
 
+  let { status, reason, result } = processResult;
   let plan;
-  let planResult;
-  let status = processResult.status;
-  let reason = processResult.reason;
-  let result = processResult.result;
   if (request.mode === "plan" && status === "completed") {
     // The final message is the plan JSON: `plan` carries it and `result` only the overview, so the
     // payload is not sent twice.
-    let parsed;
-    try {
-      parsed = JSON.parse(result);
-    } catch {}
-    if (planSchema.safeParse(parsed).success) {
-      plan = parsed;
-      planResult = parsed.overview;
-    } else {
-      status = "failed";
-      reason = "result-unavailable";
-      result = "";
-    }
+    plan = parsePlan(result);
+    if (plan) result = plan.overview;
+    else [status, reason, result] = ["failed", "result-unavailable", ""];
   }
 
   let worktree;
@@ -201,21 +189,16 @@ export async function executeDelegate(rawArgs, options = {}) {
     else warnings.push("Codex ran in a new worktree the bridge could not locate; `git worktree list` in the repository lists it.");
   }
 
-  const resumed =
-    Boolean(request.resumeThreadId) && processResult.threadId === request.resumeThreadId;
-  const files = normalizeEditToolFiles(
-    processResult.filesReportedByEditTools || [],
-    workspace
-  );
+  const files = normalizeEditToolFiles(processResult.filesReportedByEditTools || [], workspace);
   // Omit empty optional fields: a field present on every call stops being read.
   return {
-    result: planResult ?? result,
+    result,
     status,
     // The run names a reason for every outcome but `completed`, cancellation included.
     reason,
     threadId: processResult.threadId || undefined,
     delegationId,
-    resumed: request.resumeThreadId ? resumed : undefined,
+    resumed: request.resumeThreadId ? processResult.threadId === request.resumeThreadId : undefined,
     workspace,
     worktree,
     cliVersion: codex?.version || undefined,
@@ -224,12 +207,17 @@ export async function executeDelegate(rawArgs, options = {}) {
     execution: processResult.execution ?? undefined,
     plan,
     warnings: warnings.length ? warnings : undefined,
-    exitCode: status === "completed" ? undefined : toExitCode(processResult.exitCode),
+    exitCode: status === "completed" ? undefined : processResult.exitCode ?? undefined,
   };
 }
 
-function toExitCode(value) {
-  return Number.isInteger(value) ? value : undefined;
+/** The plan in Codex's final message, or undefined when it is not one. */
+function parsePlan(text) {
+  try {
+    return planSchema.parse(JSON.parse(text));
+  } catch {
+    return undefined;
+  }
 }
 
 // A malformed or non-positive value falls back to the default, so a blank var (Number("") is 0)
