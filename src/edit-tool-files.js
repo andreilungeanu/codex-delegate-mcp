@@ -5,15 +5,13 @@ import path from "node:path";
 // shell output: the list says what Codex itself edited, which a diff against a dirty tree cannot.
 
 function relativize(abs, workspace) {
-  if (!workspace) return abs;
   const r = path.relative(workspace, abs);
   if (!r || r === ".." || r.startsWith(".." + path.sep) || path.isAbsolute(r)) return abs;
   return r.split(path.sep).join("/");
 }
 
 export function normalizeEditToolFiles(paths, workspace) {
-  const abs = paths.map((p) => (workspace ? path.resolve(workspace, p) : path.resolve(p)));
-  return [...new Set(abs)].map((f) => relativize(f, workspace));
+  return [...new Set(paths.map((p) => relativize(path.resolve(workspace, p), workspace)))];
 }
 
 /** Collect path strings from a Codex file_change item.changes array. */
