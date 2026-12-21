@@ -31,20 +31,48 @@ export function codexHome(env, homeDir = os.homedir()) {
   return String(env?.CODEX_HOME ?? "").trim() || path.join(homeDir, ".codex");
 }
 
-/** @param {NodeJS.ProcessEnv} env @param {string} key */
-function topLevelString(env, key) {
+// Strings and comments are whole tokens, so what is written inside one is never read as TOML.
+const TOML_TOKEN =
+  /"""(?:\\[\s\S]|[^\\])*?"""+|'''[\s\S]*?'''+|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*|[[\]{}=\n]|[^\s"'#[\]{}=]+/g;
+
+/** @param {NodeJS.ProcessEnv} env @param {string} wanted */
+function topLevelString(env, wanted) {
   let text;
   try {
     text = readFileSync(path.join(codexHome(env), "config.toml"), "utf8");
   } catch {
     return null;
   }
-  const pattern = new RegExp(`^\\s*${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')\\s*(?:#.*)?$`);
-  for (const line of text.split(/\r?\n/)) {
-    // A key after the first table header belongs to that table.
-    if (/^\s*\[/.test(line)) break;
-    const match = pattern.exec(line);
-    if (match) return (match[1] ?? match[2]).trim() || null;
+  let key = "";
+  let inValue = false;
+  let depth = 0;
+  for (const [token] of text.matchAll(TOML_TOKEN)) {
+    if (token[0] === "#") continue;
+    if (token === "\n") {
+      if (depth === 0) [key, inValue] = ["", false];
+    } else if (!inValue) {
+      // A key after the first table header belongs to that table.
+      if (token === "[") return null;
+      if (token === "=") inValue = true;
+      else key += unquote(token);
+    } else if (token === "[" || token === "{") {
+      depth++;
+    } else if (token === "]" || token === "}") {
+      depth--;
+    } else if (depth === 0 && key === wanted) {
+      return /^["']/.test(token) ? unquote(token).trim() || null : null;
+    }
   }
   return null;
+}
+
+/** @param {string} token */
+function unquote(token) {
+  if (token[0] === "'") return token.slice(1, -1);
+  if (token[0] !== '"') return token;
+  try {
+    return JSON.parse(token);
+  } catch {
+    return token.slice(1, -1);
+  }
 }
