@@ -52,8 +52,9 @@ class OperationRegistry {
   }
 
   /**
-   * `id` is a delegation id, or a thread id that cancels every run on it. Omitting it cancels everything
-   * active: with several running there is no defensible way to pick one.
+   * `id` and `threadId` each take a delegation id, or a thread id that cancels every run on it; a run has to
+   * match both when both are given. Omitting both cancels everything active: with several running there is no
+   * defensible way to pick one.
    *
    * @param {{ id?: string | null, threadId?: string | null, cause?: string }} [options]
    */
@@ -69,9 +70,11 @@ class OperationRegistry {
       return { status: "cancelled", cause, cancelled: targets.map(summarize) };
     }
 
-    const targets = this.#resolveTargets(wanted);
+    const targets = this.#resolveTargets(wanted).filter(
+      (record) => !threadId || this.#resolveTargets(threadId).includes(record)
+    );
     if (targets.length === 0) {
-      return { status: "not-found", id: wanted };
+      return { status: "not-found", id: wanted, ...(id && threadId ? { threadId } : {}) };
     }
     await this.#cancelSelected(targets, cause);
     return { status: "cancelled", cause, id: wanted, cancelled: targets.map(summarize) };

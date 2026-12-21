@@ -302,6 +302,20 @@ test("a blank cancel selector is refused and cancels nothing; a padded id cancel
   }
 });
 
+test("cancel with both ids stops the run only when both name it", async () => {
+  const operationRegistry = createOperationRegistry();
+  const stopped = [];
+  for (const [id, threadId] of [["run-a", "tid-a"], ["run-b", "tid-b"]]) {
+    operationRegistry.acquire({ id, threadId, cancel: async () => stopped.push(id) });
+  }
+  const cancel = async (args) => JSON.parse((await runCancelTool({ args, operationRegistry })).content[0].text);
+
+  assert.deepEqual(await cancel({ delegationId: "run-a", threadId: "tid-b" }), { status: "not-found", id: "run-a", threadId: "tid-b" });
+  assert.deepEqual(stopped, []);
+  assert.equal((await cancel({ delegationId: "run-a", threadId: "tid-a" })).status, "cancelled");
+  assert.deepEqual(stopped, ["run-a"]);
+});
+
 test("runCancelTool returns an error payload when cancellation fails", async () => {
   const registry = createOperationRegistry();
   const lease = registry.acquire({

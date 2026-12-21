@@ -39,8 +39,8 @@ Every run announces a `delegationId` in its progress stream before it spawns, an
 with the result. That is the handle `cancel` takes, and it is the only one that exists while a
 run is still starting up — Codex does not publish a thread id until the child is up, so a run
 that wedges during launch has nothing else to name it. `cancel` also accepts a `threadId`, which
-cancels every delegation on that thread (a resume and the turn it resumes share one). With
-neither, it cancels everything active.
+cancels every delegation on that thread (a resume and the turn it resumes share one). With both,
+it cancels a run only when both name it. With neither, it cancels everything active.
 
 ## `doctor` tool
 
