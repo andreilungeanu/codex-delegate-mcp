@@ -68,7 +68,8 @@ If a task legitimately runs longer, raise `timeoutMs` on the call.
 ## Codex resolution
 
 A set `CODEX_DELEGATE_COMMAND` is the only candidate. Otherwise resolution tries the newest
-standalone install under `~/.codex/packages/standalone/releases/`, then `codex` on `PATH`.
+standalone install under `$CODEX_HOME/packages/standalone/releases/`, then under `~/.codex`, then
+`codex` on `PATH`.
 
 On Windows the standalone binary wins whenever both are present, because a `PATH` entry can be
 a `.cmd` shim, which cannot be spawned without a shell. With only an npm or pnpm shim on `PATH`,

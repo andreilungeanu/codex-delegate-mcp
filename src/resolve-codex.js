@@ -4,6 +4,7 @@ import path from "node:path";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { codexHome } from "./codex-config.js";
 import { system32 } from "./windows.js";
 
 const execFileAsync = promisify(execFile);
@@ -57,7 +58,9 @@ export async function resolveCodex({
     );
   }
 
-  const standalone = findNewestStandalone(homeDir, platform);
+  // Codex's installer uses CODEX_HOME. ~/.codex still counts, for a CODEX_HOME set after the install.
+  const standalone =
+    findNewestStandalone(codexHome(env, homeDir), platform) ?? findNewestStandalone(codexHome({}, homeDir), platform);
   if (standalone) candidates.push({ command: standalone, source: "standalone" });
 
   const pathLookup = await lookupOnPath("codex", platform, env, { signal });
@@ -131,8 +134,8 @@ export async function resolveCodex({
   });
 }
 
-function findNewestStandalone(homeDir, platform) {
-  const releases = path.join(homeDir, ".codex", "packages", "standalone", "releases");
+function findNewestStandalone(home, platform) {
+  const releases = path.join(home, "packages", "standalone", "releases");
   if (!existsSync(releases)) return null;
   let names;
   try {

@@ -26,12 +26,16 @@ export function configModel(env = process.env) {
   return topLevelString(env, "model");
 }
 
+/** @param {NodeJS.ProcessEnv} env @param {string} [homeDir] */
+export function codexHome(env, homeDir = os.homedir()) {
+  return String(env?.CODEX_HOME ?? "").trim() || path.join(homeDir, ".codex");
+}
+
 /** @param {NodeJS.ProcessEnv} env @param {string} key */
 function topLevelString(env, key) {
-  const home = String(env?.CODEX_HOME ?? "").trim() || path.join(os.homedir(), ".codex");
   let text;
   try {
-    text = readFileSync(path.join(home, "config.toml"), "utf8");
+    text = readFileSync(path.join(codexHome(env), "config.toml"), "utf8");
   } catch {
     return null;
   }

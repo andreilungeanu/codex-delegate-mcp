@@ -398,6 +398,30 @@ test("a standalone release installed after the first call is picked up on the ne
   }
 });
 
+test("the standalone release under CODEX_HOME comes before the one under ~/.codex", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "cdm-codex-home-"));
+  const install = async (root, version) => {
+    const bin = path.join(root, "packages", "standalone", "releases", `${version}-x86_64-unknown-linux-musl`, "bin", "codex");
+    await mkdir(path.dirname(bin), { recursive: true });
+    await writeFile(bin, "", "utf8");
+    return bin;
+  };
+  const codexHome = path.join(home, "elsewhere");
+  const command = async () =>
+    (await resolveCodex({
+      env: { CODEX_HOME: codexHome },
+      platform: "linux",
+      homeDir: home,
+      runVersion: () => "codex-cli 0.179.0",
+      lookupOnPath: () => null,
+    })).command;
+
+  const atDefault = await install(path.join(home, ".codex"), "0.180.0");
+  assert.equal(await command(), atDefault);
+  const atCodexHome = await install(codexHome, "0.179.0");
+  assert.equal(await command(), atCodexHome);
+});
+
 test("a probe that ignores SIGTERM cannot outlive its own timeout", { timeout: 30_000 }, async () => {
   const started = Date.now();
   const result = await whichOnPath("codex", process.platform, process.env, {
