@@ -13,10 +13,10 @@ import { gitRunner } from "./git-preflight.js";
  */
 export async function findCodexWorktree({ workspace, threadId, execFileImpl }) {
   const git = gitRunner(workspace, execFileImpl);
-  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const top = await git(["rev-parse", "--show-toplevel"]);
-  if (common.status !== "yes" || top.status !== "yes") return null;
-  const metadata = path.join(common.stdout.trim(), "worktrees");
+  const { status, stdout } = await git(["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"]);
+  if (status !== "yes") return null;
+  const [common, top] = stdout.trim().split(/\r?\n/);
+  const metadata = path.join(common, "worktrees");
   let names;
   try {
     names = await readdir(metadata);
@@ -31,7 +31,7 @@ export async function findCodexWorktree({ workspace, threadId, execFileImpl }) {
       const gitdir = (await readFile(path.join(metadata, name, "gitdir"), "utf8")).trim();
       const root = path.dirname(path.resolve(metadata, name, gitdir));
       // Codex runs at the workspace's place in the checkout, as it does for a subdirectory of the repository.
-      const relative = path.relative(realpathSync.native(top.stdout.trim()), realpathSync.native(workspace));
+      const relative = path.relative(realpathSync.native(top), realpathSync.native(workspace));
       return { root, cwd: path.join(root, relative) };
     } catch {}
   }
