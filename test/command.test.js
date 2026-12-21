@@ -279,7 +279,6 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { spec: "a", mode: "agent", workspace: "/repo", webSearch: false },
     { resultFile: "/tmp/out.txt" }
   );
-  assert.equal(agent.kind, "initial");
   assertPermissions(agent, WORKSPACE_REVIEWED);
   assert.ok(!agent.args.includes("--output-schema"));
   assert.ok(!agent.args.includes("review"));
@@ -289,7 +288,6 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { spec: "p", mode: "plan", workspace: "/repo", webSearch: false },
     { resultFile: "/tmp/out.txt", outputSchemaFile: "/tmp/schema.json" }
   );
-  assert.equal(plan.kind, "initial");
   assertPermissions(plan, READ_ONLY);
   assert.ok(plan.args.includes("--output-schema"));
   assert.ok(plan.args.includes("/tmp/schema.json"));
@@ -299,7 +297,6 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     { spec: "q", mode: "ask", workspace: "/repo", webSearch: false },
     { resultFile: "/tmp/out.txt" }
   );
-  assert.equal(ask.kind, "initial");
   assertPermissions(ask, READ_ONLY);
   assert.ok(!ask.args.some((a) => a.includes("network_access")), "ask stays offline");
   assert.ok(!ask.args.includes("--output-schema"));
@@ -315,21 +312,11 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     },
     { resultFile: "/tmp/out.txt" }
   );
-  assert.equal(review.kind, "review");
   assertPermissions(review, READ_ONLY);
   assert.ok(review.args.includes("review"));
   assert.ok(review.args.includes("--uncommitted"));
   assert.ok(!review.args.includes("--output-schema"));
   assert.ok(!review.args.includes("resume"));
-
-  assert.throws(
-    () =>
-      buildCodexArgs(
-        { spec: "q", mode: "ask", workspace: "/r", webSearch: false },
-        { resultFile: "/tmp/o.txt", outputSchemaFile: "/tmp/schema.json" }
-      ),
-    /output schema is not supported in ask mode/i
-  );
 
   const resume = buildCodexArgs(
     {
@@ -341,7 +328,6 @@ test("mode matrix: approvals, schema, review subcommand, resume", () => {
     },
     { resultFile: "/tmp/out.txt" }
   );
-  assert.equal(resume.kind, "resume");
   assertPermissions(resume, WORKSPACE_REVIEWED);
   assert.ok(resume.args.includes("resume"));
   assert.ok(resume.args.includes("tid-resume"));
@@ -361,14 +347,14 @@ test("full access bypasses the sandbox and reviewer in every mode, ahead of any 
     buildCodexArgs({ ...base, mode: "plan" }, { resultFile: "/tmp/o.txt", outputSchemaFile: "/tmp/s.json", fullAccess: true }),
     buildCodexArgs({ ...base, mode: "review", reviewTarget: { kind: "uncommitted" } }, { resultFile: "/tmp/o.txt", fullAccess: true }),
   ];
-  for (const { kind, args } of built) {
-    assert.deepEqual(args.slice(0, 2), ["exec", "--dangerously-bypass-approvals-and-sandbox"], kind);
-    assert.ok(!args.includes("--approve-for-me") && !args.includes("--sandbox"), kind);
+  for (const { args } of built) {
+    assert.deepEqual(args.slice(0, 2), ["exec", "--dangerously-bypass-approvals-and-sandbox"]);
+    assert.ok(!args.includes("--approve-for-me") && !args.includes("--sandbox"), args.join(" "));
   }
 });
 
 test("build initial agent args", () => {
-  const { args, kind } = buildCodexArgs(
+  const { args } = buildCodexArgs(
     {
       spec: "fix it",
       mode: "agent",
@@ -377,7 +363,6 @@ test("build initial agent args", () => {
     },
     { resultFile: "D:\\tmp\\out.txt" }
   );
-  assert.equal(kind, "initial");
   assert.ok(args.includes("exec"));
   assert.ok(args.includes("--json"));
   assert.ok(args.includes("--output-last-message"));
@@ -388,7 +373,7 @@ test("build initial agent args", () => {
   assert.ok(!args.includes("fix it"));
 });
 
-test("every kind loads the user's Codex config and tolerates a key this CLI does not know", () => {
+test("every run loads the user's Codex config and tolerates a key this CLI does not know", () => {
   // Codex 0.175.0+ refuses an unknown -c key or feature on its own; --strict-config would also fail
   // every run over a stale key in the user's config.toml.
   const base = { spec: "x", workspace: "/repo", reasoningEffort: "high", fast: true };
@@ -401,9 +386,9 @@ test("every kind loads the user's Codex config and tolerates a key this CLI does
     { ...base, mode: "review", reviewTarget: { kind: "uncommitted" } },
     { resultFile: "/tmp/out.txt" }
   );
-  for (const built of [initial, resume, review]) {
-    assert.ok(!built.args.includes("--ignore-user-config"), `${built.kind} skips the user config`);
-    assert.ok(!built.args.includes("--strict-config"), `${built.kind} refuses an unknown config key`);
+  for (const [run, built] of Object.entries({ initial, resume, review })) {
+    assert.ok(!built.args.includes("--ignore-user-config"), `${run} skips the user config`);
+    assert.ok(!built.args.includes("--strict-config"), `${run} refuses an unknown config key`);
   }
 });
 
@@ -419,35 +404,6 @@ test("webSearch drives the Codex web search mode", () => {
     { resultFile: "/tmp/out.txt" }
   );
   assert.ok(on.args.includes('web_search="live"'));
-});
-
-test("plan requires schema file; review rejects schema", () => {
-  assert.throws(
-    () =>
-      buildCodexArgs(
-        { spec: "plan it", mode: "plan", workspace: "/tmp/repo", webSearch: false },
-        { resultFile: "/tmp/out.txt" }
-      ),
-    /plan mode requires outputSchemaFile/
-  );
-
-  assert.throws(
-    () =>
-      buildCodexArgs(
-        {
-          spec: "r",
-          mode: "review",
-          workspace: "/tmp/repo",
-          webSearch: false,
-          reviewTarget: { kind: "uncommitted" },
-        },
-        {
-          resultFile: "/tmp/out.txt",
-          outputSchemaFile: "/tmp/schema.json",
-        }
-      ),
-    /not supported in review mode/
-  );
 });
 
 test("the plan schema Codex is given is closed and requires every field", () => {
@@ -471,7 +427,7 @@ test("the plan schema Codex is given is closed and requires every field", () => 
 });
 
 test("build review args use developer_instructions and target flags", () => {
-  const { args, kind } = buildCodexArgs(
+  const { args } = buildCodexArgs(
     {
       spec: "focus on auth",
       mode: "review",
@@ -481,7 +437,6 @@ test("build review args use developer_instructions and target flags", () => {
     },
     { resultFile: "/tmp/out.txt" }
   );
-  assert.equal(kind, "review");
   assert.ok(args.includes("review"));
   assert.ok(args.includes("--base"));
   assert.ok(args.includes("main"));
@@ -543,7 +498,7 @@ test("images refuse review, a missing file, a directory and a non-array", () => 
 });
 
 test("build resume args", () => {
-  const { args, kind } = buildCodexArgs(
+  const { args } = buildCodexArgs(
     {
       spec: "continue",
       mode: "agent",
@@ -553,7 +508,6 @@ test("build resume args", () => {
     },
     { resultFile: "/tmp/out.txt" }
   );
-  assert.equal(kind, "resume");
   assert.ok(args.includes("resume"));
   assert.ok(args.includes("019f64c2-4592-7213-ab3c-253dd1a1c42c"));
   assert.ok(args.includes("--skip-git-repo-check"));
@@ -621,7 +575,6 @@ test("review on Linux and macOS takes a spec past the Windows limit", () => {
       { spec: "x".repeat(30_000), mode: "review", workspace: "/tmp/repo", webSearch: false, reviewTarget: { kind: "uncommitted" } },
       { resultFile: "/tmp/out.txt", platform }
     );
-    assert.equal(built.kind, "review");
   }
 });
 

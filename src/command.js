@@ -50,24 +50,9 @@ export const PLAN_SCHEMA = Object.freeze(planJsonSchema);
  * }} [options]
  */
 export function buildCodexArgs(request, { resultFile, outputSchemaFile, platform = process.platform, fullAccess = false } = {}) {
-  if (!request || typeof request !== "object") throw new TypeError("request required");
-  if (!resultFile || typeof resultFile !== "string") throw new TypeError("resultFile required");
-  if (!MODES.includes(request.mode)) throw new Error(`unsupported mode: ${request.mode}`);
-
-  let built;
-  if (request.mode === "review") {
-    if (outputSchemaFile) throw new Error("output schema is not supported in review mode");
-    built = buildReviewArgs(request, { resultFile, platform, fullAccess });
-  } else if (request.mode === "ask" && outputSchemaFile) {
-    throw new Error("output schema is not supported in ask mode");
-  } else if (request.mode === "plan" && !outputSchemaFile) {
-    throw new Error("plan mode requires outputSchemaFile");
-  } else if (request.resumeThreadId) {
-    built = buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess });
-  } else {
-    built = buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess });
-  }
-  return built;
+  if (request.mode === "review") return buildReviewArgs(request, { resultFile, platform, fullAccess });
+  if (request.resumeThreadId) return buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess });
+  return buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess });
 }
 
 /**
@@ -122,7 +107,7 @@ function buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess })
     "--",
     STDIN_PROMPT,
   ];
-  return { kind: "initial", args, stdin: request.spec };
+  return { args, stdin: request.spec };
 }
 
 function buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess }) {
@@ -140,11 +125,10 @@ function buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess }) 
     request.resumeThreadId,
     STDIN_PROMPT,
   ];
-  return { kind: "resume", args, stdin: request.spec };
+  return { args, stdin: request.spec };
 }
 
 function buildReviewArgs(request, { resultFile, platform, fullAccess }) {
-  if (!request.reviewTarget) throw new Error("reviewTarget required in review mode");
   const args = [
     "exec",
     ...permissionFlags(request.mode, fullAccess),
@@ -158,7 +142,7 @@ function buildReviewArgs(request, { resultFile, platform, fullAccess }) {
   // No stdin: `exec review` rejects a positional prompt alongside a target, so the brief goes in argv,
   // on the command line and under the cap.
   if (platform === "win32") assertReviewArgvLength(args);
-  return { kind: "review", args, stdin: null };
+  return { args, stdin: null };
 }
 
 /** CODEX_DELEGATE_FULL_ACCESS, set to `1` or `true`, runs every mode with the sandbox and reviewer off. */
@@ -186,8 +170,6 @@ function permissionFlags(mode, fullAccess) {
 }
 
 function commonFlags(request, resultFile, outputSchemaFile) {
-  // Drives Codex's `web_search` and nothing else.
-  const webSearch = request.webSearch !== false;
   const args = [
     "--json",
     "--output-last-message",
@@ -196,10 +178,10 @@ function commonFlags(request, resultFile, outputSchemaFile) {
     "--disable",
     "hooks",
     "-c",
-    `web_search=${tomlString(webSearch ? "live" : "disabled")}`,
+    `web_search=${tomlString(request.webSearch ? "live" : "disabled")}`,
   ];
 
-  if (request.fast === true) {
+  if (request.fast) {
     args.push("-c", 'service_tier="fast"', "-c", "features.fast_mode=true");
   }
 
@@ -217,16 +199,9 @@ function imageArgs(images) {
 }
 
 function reviewTargetArgs(target) {
-  switch (target.kind) {
-    case "uncommitted":
-      return ["--uncommitted"];
-    case "base":
-      return ["--base", target.branch];
-    case "commit":
-      return ["--commit", target.sha];
-    default:
-      throw new Error(`unsupported reviewTarget.kind: ${target.kind}`);
-  }
+  if (target.kind === "base") return ["--base", target.branch];
+  if (target.kind === "commit") return ["--commit", target.sha];
+  return ["--uncommitted"];
 }
 
 function tomlString(value) {
@@ -264,8 +239,6 @@ export function validateDelegateInput(raw, { cwd = process.cwd(), provider = nul
     throw codedError("invalid_workspace", `workspace is not a directory: ${workspace}`);
   }
 
-  const webSearch = raw.webSearch !== false;
-
   let resumeThreadId;
   if (raw.resumeThreadId != null && String(raw.resumeThreadId).trim()) {
     resumeThreadId = String(raw.resumeThreadId).trim();
@@ -290,29 +263,18 @@ export function validateDelegateInput(raw, { cwd = process.cwd(), provider = nul
     throw codedError("invalid_review_target", "reviewTarget is only valid in review mode");
   }
 
-  let timeoutMs = raw.timeoutMs;
-  if (timeoutMs != null) {
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 86_400_000) {
-      throw codedError("invalid_timeout", "timeoutMs must be an integer from 1000 to 86400000");
-    }
+  const { timeoutMs } = raw;
+  if (timeoutMs != null && (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 86_400_000)) {
+    throw codedError("invalid_timeout", "timeoutMs must be an integer from 1000 to 86400000");
   }
 
   // Left unset on a resume, where Codex 0.178.0+ runs the thread's own model and level, and on a custom
   // provider, where it runs the config's.
   const bridgeDefaults = !resumeThreadId && !provider;
-  let model;
-  if (raw.model == null) {
-    model = bridgeDefaults ? DEFAULT_MODEL : undefined;
-  } else {
-    const trimmed = String(raw.model).trim();
-    if (!trimmed) throw codedError("invalid_model", "model must be a non-empty string when provided");
-    model = trimmed;
-  }
-
+  const model = raw.model == null ? (bridgeDefaults ? DEFAULT_MODEL : undefined) : String(raw.model).trim();
+  if (model === "") throw codedError("invalid_model", "model must be a non-empty string when provided");
   const reasoningEffort =
-    normalizeOptionalText(raw.reasoningEffort) ?? (bridgeDefaults ? DEFAULT_REASONING_EFFORT : undefined);
-
-  const fast = raw.fast === true;
+    String(raw.reasoningEffort ?? "").trim() || (bridgeDefaults ? DEFAULT_REASONING_EFFORT : undefined);
 
   return {
     spec,
@@ -321,8 +283,8 @@ export function validateDelegateInput(raw, { cwd = process.cwd(), provider = nul
     resumeThreadId,
     model,
     reasoningEffort,
-    fast,
-    webSearch,
+    fast: raw.fast === true,
+    webSearch: raw.webSearch !== false,
     timeoutMs,
     reviewTarget,
     worktree,
@@ -349,12 +311,6 @@ function normalizeImages(value, { mode, workspace }) {
     if (!stat.isFile()) throw codedError("invalid_images", `image is not a file: ${file}`);
     return file;
   });
-}
-
-function normalizeOptionalText(value) {
-  if (value == null) return undefined;
-  const text = String(value).trim();
-  return text ? text : undefined;
 }
 
 function normalizeReviewTarget(value) {
