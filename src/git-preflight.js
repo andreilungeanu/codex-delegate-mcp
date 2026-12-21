@@ -2,6 +2,7 @@ import process from "node:process";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { codedError } from "./errors.js";
+import { fileOnPath } from "./windows.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -79,10 +80,12 @@ export async function isGitRepo(workspace, execFileImpl = execFileAsync) {
 
 /** @param {string} workspace @param {any} [execFileImpl] */
 export function gitRunner(workspace, execFileImpl = execFileAsync) {
+  const command = process.platform === "win32" ? fileOnPath("git.exe") : "git";
   return async (args) => {
+    if (!command) return { status: "unknown", stdout: "" };
     try {
       // Paging needs no flag: git only pages to a terminal, and execFile gives it a pipe.
-      const { stdout } = await execFileImpl("git", args, {
+      const { stdout } = await execFileImpl(command, args, {
         cwd: workspace,
         encoding: "utf8",
         // Refuses a prompt on stdin that is not there.

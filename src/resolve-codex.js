@@ -4,6 +4,7 @@ import path from "node:path";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { system32 } from "./windows.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -169,11 +170,12 @@ function findNewestStandalone(homeDir, platform) {
  * @returns {Promise<string | { command: string | null, commandArgs?: string[], shim?: string, unusable?: boolean } | null>}
  */
 export async function whichOnPath(command, platform, env, { run = execFileAsync, signal } = {}) {
-  const probe = platform === "win32" ? "where" : "which";
+  // `$PATH:` keeps `where` out of its current directory, which it otherwise searches first.
+  const [probe, pattern] = platform === "win32" ? [system32("where.exe"), `$PATH:${command}`] : ["which", command];
   let stdout;
   try {
     // SIGKILL: SIGTERM is catchable and would outlive the timeout.
-    ({ stdout } = await run(probe, [command], {
+    ({ stdout } = await run(probe, [pattern], {
       encoding: "utf8",
       env,
       signal,

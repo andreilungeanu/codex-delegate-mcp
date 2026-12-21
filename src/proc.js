@@ -1,5 +1,6 @@
 import process from "node:process";
 import { execFile } from "node:child_process";
+import { system32 } from "./windows.js";
 
 export function isChildAlive(child) {
   return child && child.exitCode === null && child.signalCode === null;
@@ -47,7 +48,7 @@ export async function treeKill(pid, { childAlive = true } = {}) {
     return /** @type {Promise<boolean>} */ (new Promise((resolve) => {
       // Exit 128 is a process that ended before taskkill reached it: the launcher, or a short-lived
       // command during the walk (measured).
-      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: KILL_WAIT_MS, killSignal: "SIGKILL" }, (err) => resolve(!err || err.code === 128));
+      execFile(system32("taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: KILL_WAIT_MS, killSignal: "SIGKILL" }, (err) => resolve(!err || err.code === 128));
     }));
   }
   // Commands in a session of their own are outside the group: walked while the child is alive to

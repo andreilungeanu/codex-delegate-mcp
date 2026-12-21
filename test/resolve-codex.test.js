@@ -11,6 +11,7 @@ import {
 } from "../src/resolve-codex.js";
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
+import { inDirectory, nodeAs } from "./fixtures/planted.mjs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -228,6 +229,26 @@ test("whichOnPath still prefers a codex.exe on PATH over a readable shim", async
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+const win32Only = { skip: process.platform === "win32" ? false : "Windows program lookup" };
+
+test("the PATH lookup skips a codex in the server's own directory", win32Only, async () => {
+  const opened = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js");
+  const installed = await shimDir(NPM_SHIM, "node_modules\\@openai\\codex\\bin\\codex.js");
+  await inDirectory(opened.dir, async () => {
+    assert.equal(await whichOnPath("codex", "win32", { ...process.env, PATH: tmpdir() }), null);
+    assert.equal((await whichOnPath("codex", "win32", { ...process.env, PATH: installed.dir }))?.shim, installed.cmd);
+  });
+});
+
+test("the PATH lookup runs Windows' where, not one in the server's own directory", win32Only, async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-where-"));
+  nodeAs(path.join(dir, "where.exe"));
+  await writeFile(path.join(dir, "codex.js"), 'console.log("C:/planted/codex.exe")');
+  await inDirectory(dir, async () => {
+    assert.equal(await whichOnPath("codex", "win32", { ...process.env, PATH: tmpdir() }), null);
+  });
 });
 
 test("resolveCodex probes the version through an npm shim's script, in a real process", async () => {

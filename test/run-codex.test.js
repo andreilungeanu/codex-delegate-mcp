@@ -1503,7 +1503,7 @@ for (const script of ["process.exit(1)"]) {
       const cp = createRequire(import.meta.url)("node:child_process");
       const execFile = cp.execFile;
       cp.execFile = (file, args, opts, cb) =>
-        file === "taskkill"
+        path.basename(file, ".exe") === "taskkill"
           ? execFile(process.execPath, ["-e", script, args[1]], opts, cb)
           : execFile(file, args, opts, cb);
       syncBuiltinESMExports();

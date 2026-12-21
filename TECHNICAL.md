@@ -76,6 +76,9 @@ the bridge runs the shim's own target instead: `node` with `@openai/codex/bin/co
 resolution looks wrong, run
 the `doctor` tool — it re-resolves from scratch and reports what it found.
 
+On Windows the bridge finds `codex` and `git` on `PATH` alone and runs `where` and `taskkill` from
+`System32`, so a program of that name in the workspace or the server's own directory is not run.
+
 ## Environment variables
 
 All optional.
@@ -101,6 +104,7 @@ when `delegate` is called, the call is refused — a delegated agent must not sp
 | `src/command.js` | Defines modes and defaults, validates delegate input, and builds the `codex exec` argument vector and stdin prompt for initial, resumed, and review runs. |
 | `src/run-codex.js` | Spawns Codex, consumes its JSONL output, reports progress, collects thread, usage, tool-call and edit-tool metadata, reads the final-message file, and classifies the completed process result. |
 | `src/proc.js` | Tests child-process liveness and stops a process tree within a bounded wait. |
+| `src/windows.js` | Finds Windows programs on `PATH` or in `System32`, never in the current directory. |
 | `src/shutdown.js` | Cancels every delegation, then exits, when the host goes away. |
 | `src/tasks.js` | Keeps the MCP tasks a `delegate` call is answered with, answers `tasks/get`, `tasks/update` and `tasks/cancel`, and keeps a finished task for an hour. |
 | `src/ops.js` | Tracks active delegations, assigns delegation IDs, associates running delegations with Codex thread IDs, and implements cancellation. |

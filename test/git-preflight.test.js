@@ -1,5 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import process from "node:process";
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { mkdtemp } from "./fixtures/temp-dir.mjs";
+import { inDirectory, nodeAs } from "./fixtures/planted.mjs";
 import { preflightReviewTarget, isGitRepo } from "../src/git-preflight.js";
 
 /**
@@ -146,4 +152,11 @@ test("isGitRepo asks git rather than looking for a .git entry", async () => {
 
   const noGit = fakeGit({ "rev-parse --git-dir": "missing" });
   assert.equal(await isGitRepo("/repo", noGit.execFileImpl), null);
+});
+
+test("the preflight runs the git on PATH, not one in the workspace", { skip: process.platform === "win32" ? false : "Windows program lookup" }, async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), "cdm-git-"));
+  nodeAs(path.join(workspace, "git.exe"));
+  await writeFile(path.join(workspace, "rev-parse.js"), 'console.log(".git")');
+  await inDirectory(tmpdir(), async () => assert.equal(await isGitRepo(workspace), false));
 });

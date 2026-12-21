@@ -5,8 +5,9 @@ import { spawn } from "node:child_process";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
+import { inDirectory, nodeAs } from "./fixtures/planted.mjs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path, { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KILL_WAIT_MS, isChildAlive, stopChild, treeKill } from "../src/proc.js";
 
@@ -193,7 +194,7 @@ function swapTaskkill(script) {
   const real = cp.execFile;
   const utilities = [];
   cp.execFile = (file, args, opts, cb) => {
-    if (file !== "taskkill") return real(file, args, opts, cb);
+    if (path.basename(file, ".exe") !== "taskkill") return real(file, args, opts, cb);
     const utility = real(process.execPath, ["-e", script], opts, cb);
     utilities.push(utility);
     return utility;
@@ -233,6 +234,18 @@ test("stopChild kills a running child once, and every caller gets that stop", as
   assert.equal(stopChild(child), first);
   assert.equal(await first, true);
   assert.equal(isChildAlive(child), false);
+});
+
+test("treeKill runs Windows' taskkill, not one in the server's own directory", win32Only, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cdm-taskkill-"));
+  nodeAs(join(dir, "taskkill.exe"));
+  const child = startChild();
+  await new Promise((r) => child.once("spawn", r));
+  try {
+    assert.equal(await inDirectory(dir, () => treeKill(child.pid)), true);
+  } finally {
+    child.kill("SIGKILL");
+  }
 });
 
 // The launcher dies by its handle, but what it started is out of reach, so the stop is unconfirmed.
