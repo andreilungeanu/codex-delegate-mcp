@@ -26,14 +26,11 @@ function descendantPids(pid) {
         if (!byParent.has(pp)) byParent.set(pp, []);
         byParent.get(pp)?.push(p);
       }
-      const out = [];
-      const queue = [pid];
-      while (queue.length) {
-        for (const c of byParent.get(queue.shift()) ?? []) {
-          if (!out.includes(c)) { out.push(c); queue.push(c); }
-        }
-      }
-      resolve(out);
+      // A Set's iteration reaches what the loop adds to it.
+      const tree = new Set([pid]);
+      for (const p of tree) for (const child of byParent.get(p) ?? []) tree.add(child);
+      tree.delete(pid);
+      resolve([...tree]);
     });
   }));
 }
