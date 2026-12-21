@@ -304,10 +304,16 @@ async function probeNetwork(agent, execFileImpl, warnings) {
  */
 export async function probeSandbox(agent, execFileImpl, warnings, { fullAccess = false, platform = process.platform, root = SANDBOX_PROBE_DIR } = {}) {
   if (fullAccess) return { ran: false, reason: "CODEX_DELEGATE_FULL_ACCESS" };
-  const [write, readOnly] = await Promise.all([
-    sandboxMkdir(agent, execFileImpl, ":workspace", path.join(root, "workspace"), platform),
-    sandboxMkdir(agent, execFileImpl, ":read-only", path.join(root, "read-only"), platform),
-  ]);
+  let write, readOnly;
+  try {
+    [write, readOnly] = await Promise.all([
+      sandboxMkdir(agent, execFileImpl, ":workspace", path.join(root, "workspace"), platform),
+      sandboxMkdir(agent, execFileImpl, ":read-only", path.join(root, "read-only"), platform),
+    ]);
+  } catch (err) {
+    // On a shared temp directory the probe directory can be another user's.
+    return { ran: false, reason: `cannot use the probe directory: ${err?.message || err}` };
+  }
   if (write.unsupported || readOnly.unsupported) return { ran: false, reason: "this CLI's `codex sandbox` takes no -P" };
 
   if (!write.started) {

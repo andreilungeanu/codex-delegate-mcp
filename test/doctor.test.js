@@ -726,3 +726,14 @@ test("the sandbox probe stands down under full access and on a CLI whose sandbox
   });
   assert.deepEqual(warnings, []);
 });
+
+test("a probe directory that cannot be used leaves the rest of doctor deep standing", async () => {
+  const root = path.join(await mkdtemp(path.join(tmpdir(), "cdm-sandbox-")), "file");
+  await writeFile(root, "");
+  const out = await runDoctor(
+    options({ deep: true, checkSandbox: (agent, exec, warnings) => probeSandbox(agent, exec, warnings, { root }) })
+  );
+  assert.equal(out.sandbox.ran, false);
+  assert.ok(out.sandbox.reason.includes(root), out.sandbox.reason);
+  assert.equal(out.agent.found, true);
+});
