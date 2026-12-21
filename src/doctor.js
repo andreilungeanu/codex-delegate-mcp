@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveCodex, parseVersion, compareSemver } from "./resolve-codex.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, isFullAccess } from "./command.js";
-import { readModelCatalog, modelEfforts } from "./model-catalog.js";
+import { readModelCatalog, listedModels, effortsOf } from "./model-catalog.js";
 import { readRateLimits, describeUsage } from "./account.js";
 import { isGitRepo } from "./git-preflight.js";
 import { readPackageVersion } from "./version.js";
@@ -352,15 +352,15 @@ async function sandboxMkdir(agent, execFileImpl, profile, dir, platform) {
 async function probeModelCatalog(agent, execFileImpl, warnings) {
   const all = await readModelCatalog({ command: agent.command, commandArgs: agent.commandArgs, execFileImpl, timeoutMs: PROBE_TIMEOUT_MS });
   if (!all) return { ran: false, reason: "unreadable" };
-  const listed = all.filter((model) => model?.visibility === "list");
+  const listed = listedModels(all);
   const available = listed.map((model) => model.slug);
-  const effortsOf = new Map(listed.map((model) => [model.slug, modelEfforts([model], model.slug) || []]));
+  const levels = listed.map((model) => effortsOf(model) || []);
   // The most common level list is stated once; only models that differ from it are named.
   const counts = new Map();
-  for (const levels of effortsOf.values()) counts.set(levels.join(","), (counts.get(levels.join(",")) || 0) + 1);
+  for (const list of levels) counts.set(String(list), (counts.get(String(list)) || 0) + 1);
   const common = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
   const efforts = common ? common.split(",") : [];
-  const effortsByModel = Object.fromEntries([...effortsOf].filter(([, levels]) => levels.join(",") !== common));
+  const effortsByModel = Object.fromEntries(available.map((slug, i) => [slug, levels[i]]).filter(([, list]) => String(list) !== common));
   const retiring = Object.fromEntries(
     listed.filter((model) => model.upgrade?.retirement_at).map((model) => [model.slug, model.upgrade.retirement_at])
   );
@@ -385,7 +385,7 @@ async function probeModelCatalog(agent, execFileImpl, warnings) {
 
   // The default effort rides on every delegation that names no level. An entry with no list says
   // nothing either way.
-  const defaultEfforts = modelEfforts(all, DEFAULT_MODEL);
+  const defaultEfforts = effortsOf(defaultEntry);
   if (defaultEfforts && !defaultEfforts.includes(DEFAULT_REASONING_EFFORT)) {
     warnings.push(
       `The default reasoning level ${DEFAULT_REASONING_EFFORT} is not among the levels the catalog lists for ${DEFAULT_MODEL} (${defaultEfforts.join(", ")}). A delegation that uses both defaults is forwarded with a warning, and Codex may normalize or reject it. DEFAULT_REASONING_EFFORT in src/command.js is where it changes.`

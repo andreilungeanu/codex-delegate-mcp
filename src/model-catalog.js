@@ -38,17 +38,21 @@ export function catalogSlugs(models) {
   return (models || []).map((model) => model?.slug).filter((slug) => typeof slug === "string");
 }
 
-/** The slugs a caller is offered. */
-export function listedSlugs(models) {
-  return (models || [])
-    .filter((model) => model?.visibility === "list")
-    .map((model) => model?.slug)
-    .filter((slug) => typeof slug === "string");
+/** The models a caller is offered. */
+export function listedModels(models) {
+  return (models || []).filter((model) => model?.visibility === "list");
 }
 
-/** The levels one model advertises, or null when its list is absent, empty or malformed. */
+export function listedSlugs(models) {
+  return catalogSlugs(listedModels(models));
+}
+
 export function modelEfforts(models, slug) {
-  const entry = (models || []).find((model) => model?.slug === slug);
+  return effortsOf((models || []).find((model) => model?.slug === slug));
+}
+
+/** The levels a catalog entry advertises, or null when its list is absent, empty or malformed. */
+export function effortsOf(entry) {
   if (!Array.isArray(entry?.supported_reasoning_levels)) return null;
   const efforts = entry.supported_reasoning_levels.map((level) => level?.effort);
   if (efforts.some((effort) => typeof effort !== "string" || !effort.trim())) return null;
@@ -57,9 +61,5 @@ export function modelEfforts(models, slug) {
 
 /** Every advertised level, each once, in the order first seen. */
 export function listedEfforts(models) {
-  const efforts = new Set();
-  for (const model of models || []) {
-    if (model?.visibility === "list") for (const effort of modelEfforts([model], model.slug) || []) efforts.add(effort);
-  }
-  return [...efforts];
+  return [...new Set(listedModels(models).flatMap((model) => effortsOf(model) || []))];
 }
