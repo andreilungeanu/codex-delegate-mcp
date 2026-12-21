@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import process from "node:process";
+import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,8 +10,8 @@ import { inDirectory, nodeAs } from "./fixtures/planted.mjs";
 import { preflightReviewTarget, isGitRepo } from "../src/git-preflight.js";
 
 /**
- * `answers` maps a joined argv to true (exit 0), false (git says no), a string
- * (exit 0 with that stdout), or "missing" (no git binary at all).
+ * `answers` maps a joined argv to true (exit 0), false (git says no, as it does outside a
+ * repository), a string (exit 0 with that stdout), or "missing" (no git binary at all).
  */
 function fakeGit(answers) {
   const calls = [];
@@ -27,7 +28,8 @@ function fakeGit(answers) {
       }
       if (answer === false) {
         const err = new Error("git said no");
-        err.code = 1;
+        err.code = key === "rev-parse --git-dir" ? 128 : 1;
+        err.stderr = err.code === 128 ? "fatal: not a git repository (or any of the parent directories): .git\n" : "";
         throw err;
       }
       return { stdout: typeof answer === "string" ? answer : "", stderr: "" };
@@ -159,4 +161,43 @@ test("the preflight runs the git on PATH, not one in the workspace", { skip: pro
   nodeAs(path.join(workspace, "git.exe"));
   await writeFile(path.join(workspace, "rev-parse.js"), 'console.log(".git")');
   await inDirectory(tmpdir(), async () => assert.equal(await isGitRepo(workspace), false));
+});
+
+test("a git that never answers blocks nothing, and is not a missing repository", { timeout: 30_000 }, async () => {
+  const bin = await mkdtemp(path.join(tmpdir(), "cdm-slow-git-"));
+  const workspace = await mkdtemp(path.join(tmpdir(), "cdm-slow-ws-"));
+  if (process.platform === "win32") {
+    nodeAs(path.join(bin, "git.exe"));
+    await writeFile(path.join(workspace, "rev-parse.js"), "setInterval(() => {}, 1000)");
+  } else {
+    await writeFile(path.join(bin, "git"), "#!/bin/sh\nexec sleep 60\n", { mode: 0o755 });
+  }
+  const PATH = process.env.PATH;
+  process.env.PATH = bin + path.delimiter + PATH;
+  try {
+    const [, repo] = await Promise.all([
+      preflightReviewTarget({ workspace, reviewTarget: { kind: "uncommitted" } }),
+      isGitRepo(workspace),
+    ]);
+    assert.equal(repo, null);
+  } finally {
+    process.env.PATH = PATH;
+  }
+});
+
+test("a repository git refuses to open is refused in git's words, not as a missing repository", async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), "cdm-owner-"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace, windowsHide: true });
+  process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = "1";
+  try {
+    await assert.rejects(preflightReviewTarget({ workspace, reviewTarget: { kind: "uncommitted" } }), (err) => {
+      assert.equal(err.code, "invalid_workspace");
+      assert.match(err.message, /dubious ownership.*safe\.directory/);
+      assert.doesNotMatch(err.message, /is not one/);
+      return true;
+    });
+    assert.equal(await isGitRepo(workspace), null);
+  } finally {
+    delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
+  }
 });

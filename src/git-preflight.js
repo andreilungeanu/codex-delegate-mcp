@@ -6,6 +6,8 @@ import { fileOnPath } from "./windows.js";
 
 const execFileAsync = promisify(execFile);
 
+const NOT_A_REPOSITORY = /not a git repository/;
+
 /**
  * `codex exec review` explains a missing repository or an unresolvable base in its final message,
  * and the turn completes with nothing failed. Both are decidable before spawning.
@@ -30,7 +32,9 @@ export async function preflightReviewTarget({
   if (repo.status === "no") {
     throw codedError(
       "invalid_workspace",
-      `review needs a git repository, and ${workspace} is not one. Codex would run the review anyway and report that it found nothing to inspect.`
+      NOT_A_REPOSITORY.test(repo.stderr)
+        ? `review needs a git repository, and ${workspace} is not one. Codex would run the review anyway and report that it found nothing to inspect.`
+        : `review needs git to open ${workspace}, and it refused: ${repo.stderr.replace(/\s+/g, " ").trim()}`
     );
   }
 
@@ -74,32 +78,33 @@ async function requireResolvable(git, workspace, ref, field) {
 /** Reports whether `workspace` is inside a work tree, or null when git cannot say. */
 export async function isGitRepo(workspace, execFileImpl = execFileAsync) {
   if (!workspace) return null;
-  const { status } = await gitRunner(workspace, execFileImpl)(["rev-parse", "--git-dir"]);
-  return status === "unknown" ? null : status === "yes";
+  const { status, stderr } = await gitRunner(workspace, execFileImpl)(["rev-parse", "--git-dir"]);
+  if (status === "yes") return true;
+  return status === "no" && NOT_A_REPOSITORY.test(stderr) ? false : null;
 }
 
 /** @param {string} workspace @param {any} [execFileImpl] */
 export function gitRunner(workspace, execFileImpl = execFileAsync) {
   const command = process.platform === "win32" ? fileOnPath("git.exe") : "git";
   return async (args) => {
-    if (!command) return { status: "unknown", stdout: "" };
+    if (!command) return { status: "unknown", stdout: "", stderr: "" };
     try {
       // Paging needs no flag: git only pages to a terminal, and execFile gives it a pipe.
       const { stdout } = await execFileImpl(command, args, {
         cwd: workspace,
         encoding: "utf8",
-        // Refuses a prompt on stdin that is not there.
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+        // Refuses a prompt on stdin that is not there, and keeps git's messages in English to be matched.
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
         timeout: 5000,
         // SIGTERM is catchable and would outlive the timeout.
         killSignal: "SIGKILL",
         windowsHide: true,
         shell: false,
       });
-      return { status: "yes", stdout: String(stdout ?? "") };
+      return { status: "yes", stdout: String(stdout ?? ""), stderr: "" };
     } catch (err) {
-      // No git binary is "cannot say"; anything else is git saying no.
-      return { status: err?.code === "ENOENT" ? "unknown" : "no", stdout: "" };
+      // An exit code is git's answer. A timeout, a missing binary or a failed spawn says nothing.
+      return { status: typeof err?.code === "number" ? "no" : "unknown", stdout: "", stderr: String(err?.stderr ?? "") };
     }
   };
 }
