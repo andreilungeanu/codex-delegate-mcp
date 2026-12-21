@@ -9,7 +9,6 @@ import { z } from "zod";
 import { Client } from "@modelcontextprotocol/client";
 import {
   InMemoryTransport,
-  CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
 } from "@modelcontextprotocol/server";
@@ -29,14 +28,14 @@ import { executeDelegate } from "../src/delegate.js";
 import { codexHome } from "./fixtures/codex-home.mjs";
 
 // Through serveStdio, the production entry, in each MCP era it serves: a 2025-era host opens with
-// initialize; a 2026-07-28 one sends its identity and capabilities with every request.
+// initialize; a 2026-07-28 one sends its identity with every request.
 const ERAS = [["2025", undefined], ["2026-07-28", { mode: { pin: "2026-07-28" } }]];
 async function connectEra(versionNegotiation, serverOpts) {
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const served = serveStdio(({ era }) => buildServer({ ...serverOpts, era }), { transport: serverTransport });
   const client = new Client(
     { name: "era-host", version: "3" },
-    { capabilities: { elicitation: { form: {} } }, ...(versionNegotiation ? { versionNegotiation } : {}) }
+    versionNegotiation ? { versionNegotiation } : {}
   );
   await client.connect(clientTransport);
   return { client, close: async () => { await client.close(); await served.close(); } };
@@ -52,7 +51,6 @@ for (const [era, versionNegotiation] of ERAS) {
     try {
       const info = payloadOf(await client.callTool({ name: "doctor", arguments: {} }));
       assert.equal(info.version?.name, "era-host");
-      assert.deepEqual(info.capabilities?.elicitation, { form: {} });
       if (era === "2025") assert.match(info.protocolVersion, /^2025-/);
       else assert.equal(info.protocolVersion, "2026-07-28");
     } finally {
@@ -67,12 +65,10 @@ for (const [era, versionNegotiation] of ERAS) {
       try {
         const _meta = {
           [CLIENT_INFO_META_KEY]: { name: "envelope-host", version: "9" },
-          [CLIENT_CAPABILITIES_META_KEY]: { sampling: {} },
           [PROTOCOL_VERSION_META_KEY]: "2026-07-28",
         };
         const info = payloadOf(await client.callTool({ name: "doctor", arguments: {}, _meta }));
         assert.equal(info.version?.name, "era-host");
-        assert.deepEqual(info.capabilities, { elicitation: { form: {} } });
         assert.match(info.protocolVersion, /^2025-/);
       } finally {
         await close();

@@ -2,24 +2,15 @@
 import process from "node:process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import {
-  McpServer,
-  CLIENT_CAPABILITIES_META_KEY,
-  CLIENT_INFO_META_KEY,
-  PROTOCOL_VERSION_META_KEY,
-} from "@modelcontextprotocol/server";
+import { McpServer, CLIENT_INFO_META_KEY, PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
 import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
-import {
-  DEFAULT_MODEL,
-  DEFAULT_REASONING_EFFORT,
-  MODES,
-  isFullAccess,
-} from "./command.js";
+import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, MODES, isFullAccess } from "./command.js";
 import { executeDelegate as executeDelegateDefault } from "./delegate.js";
 import { runDoctor as runDoctorDefault } from "./doctor.js";
 import { readModelCatalog, listedSlugs, listedEfforts, modelEfforts } from "./model-catalog.js";
 import { customProvider, configModel } from "./codex-config.js";
+import { codedError } from "./errors.js";
 import { createOperationRegistry } from "./ops.js";
 import { installSignalCleanup } from "./shutdown.js";
 import { resolveCodex } from "./resolve-codex.js";
@@ -59,37 +50,29 @@ const reviewTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("commit"), sha: z.string() }).strict(),
 ]);
 
-/** @param {{ args?: any, operationRegistry: any }} params */
+/** @param {any} payload */
+function jsonResult(payload) {
+  return { content: [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(payload) }] };
+}
+
+/** @param {any} err @param {string} fallbackCode */
+function errorResult(err, fallbackCode) {
+  const payload = { error: err?.code || fallbackCode, message: err?.message || String(err) };
+  return { ...jsonResult(err?.details ? { ...payload, details: err.details } : payload), isError: true };
+}
+
+/** @param {{ args?: { delegationId?: string, threadId?: string }, operationRegistry: any }} params */
 export async function runCancelTool({ args = {}, operationRegistry }) {
-  const [delegationId, threadId] = [args?.delegationId, args?.threadId].map((id) =>
-    typeof id === "string" ? id.trim() : id
-  );
-  // A blank id would fall through to cancel-all, which only omitting both selectors asks for.
-  if (delegationId === "" || threadId === "") {
-    const payload = { error: "invalid_id", message: "A blank id selects no run. Omit both ids to cancel every run." };
-    return {
-      content: [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(payload) }],
-      isError: true,
-    };
-  }
+  const id = args.delegationId?.trim();
+  const threadId = args.threadId?.trim();
   try {
-    const result = await operationRegistry.cancel({
-      id: delegationId || null,
-      threadId: threadId || null,
-      cause: "user",
-    });
-    return {
-      content: [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(result) }],
-    };
+    // A blank id would fall through to cancel-all, which only omitting both selectors asks for.
+    if (id === "" || threadId === "") {
+      throw codedError("invalid_id", "A blank id selects no run. Omit both ids to cancel every run.");
+    }
+    return jsonResult(await operationRegistry.cancel({ id, threadId, cause: "user" }));
   } catch (err) {
-    const payload = {
-      error: err?.code || "cancel_failed",
-      message: err?.message || String(err),
-    };
-    return {
-      content: [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(payload) }],
-      isError: true,
-    };
+    return errorResult(err, "cancel_failed");
   }
 }
 
@@ -140,25 +123,9 @@ export async function runDelegateTool({
   ...runOptions
 }) {
   try {
-    const result = await execute(args, {
-      operationRegistry,
-      onProgress,
-      signal,
-      ...runOptions,
-    });
-    return {
-      content: [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(result) }],
-    };
+    return jsonResult(await execute(args, { operationRegistry, onProgress, signal, ...runOptions }));
   } catch (err) {
-    const payload = {
-      error: err?.code || "delegate_failed",
-      message: err?.message || String(err),
-    };
-    if (err?.details) payload.details = err.details;
-    return {
-      content: [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(payload) }],
-      isError: true,
-    };
+    return errorResult(err, "delegate_failed");
   }
 }
 
@@ -431,17 +398,15 @@ export function buildServer({
         openWorldHint: false,
       },
     },
-    async ({ deep, workspace }, ctx) => {
-      const out = await doctorRunner({
-        deep,
-        env,
-        workspace: workspace || process.cwd(),
-        getClientInfo: () => clientInfoOf(server, ctx),
-      });
-      return {
-        content: [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(out) }],
-      };
-    }
+    async ({ deep, workspace }, ctx) =>
+      jsonResult(
+        await doctorRunner({
+          deep,
+          env,
+          workspace: workspace || process.cwd(),
+          getClientInfo: () => clientInfoOf(server, ctx),
+        })
+      )
   );
 
   return server;
@@ -457,7 +422,6 @@ export function buildServer({
 function clientInfoOf(server, ctx) {
   const envelope = ctx?.mcpReq?.envelope;
   return {
-    capabilities: server.server.getClientCapabilities() ?? envelope?.[CLIENT_CAPABILITIES_META_KEY],
     version: server.server.getClientVersion() ?? envelope?.[CLIENT_INFO_META_KEY],
     protocolVersion: server.server.getNegotiatedProtocolVersion() ?? envelope?.[PROTOCOL_VERSION_META_KEY],
   };

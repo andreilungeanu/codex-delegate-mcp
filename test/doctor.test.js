@@ -334,9 +334,9 @@ test("doctor tolerates a client that cannot report itself", async () => {
 });
 
 test("doctor reports the host's protocol revision, and leaves it out when the host named none", async () => {
-  const named = await runDoctor(options({ getClientInfo: () => ({ capabilities: {}, version: {}, protocolVersion: "2026-07-28" }) }));
+  const named = await runDoctor(options({ getClientInfo: () => ({ version: {}, protocolVersion: "2026-07-28" }) }));
   assert.equal(named.client.protocolVersion, "2026-07-28");
-  const unnamed = await runDoctor(options({ getClientInfo: () => ({ capabilities: {}, version: {} }) }));
+  const unnamed = await runDoctor(options({ getClientInfo: () => ({ version: {} }) }));
   assert.equal("protocolVersion" in unnamed.client, false);
 });
 
