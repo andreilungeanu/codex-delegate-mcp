@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import process from "node:process";
+import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { writeFile } from "node:fs/promises";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
+import { promisify } from "node:util";
 import {
   agentCommand,
   describeNonSuccessfulItem,
@@ -1388,6 +1391,24 @@ test("an error on stdout or stderr does not take the server down", async () => {
     },
   });
   assert.equal(out.exitCode, 0);
+});
+
+// A real process with no file handle left, where spawn makes no pipes.
+test("a Codex that cannot be spawned for want of file handles fails its own run, not the server", { skip: process.platform === "win32" ? "POSIX file limits" : false }, async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-emfile-"));
+  const script = path.join(dir, "server.mjs");
+  const module = (name) => JSON.stringify(new URL(`../src/${name}`, import.meta.url).href);
+  await writeFile(script, `
+import { openSync } from "node:fs";
+import { readRateLimits } from ${module("account.js")};
+import { runCodexProcess } from ${module("run-codex.js")};
+try { for (;;) openSync("/dev/null"); } catch {}
+const run = await runCodexProcess({ command: "/bin/sh", args: [], resultFile: ${JSON.stringify(path.join(dir, "last.txt"))} }).catch((err) => err.code);
+const usage = await readRateLimits({ command: "/bin/sh" });
+setImmediate(() => console.log(JSON.stringify([run, usage])));
+`);
+  const { stdout } = await promisify(execFile)("/bin/sh", ["-c", 'ulimit -n 64; exec "$0" "$1"', process.execPath, script]);
+  assert.deepEqual(JSON.parse(stdout), ["EMFILE", null]);
 });
 
 // The drain runs from 'exit' to 'close'. The child writes only once spawned, since the run

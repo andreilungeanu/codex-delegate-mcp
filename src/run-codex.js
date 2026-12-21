@@ -132,6 +132,8 @@ export async function runCodexProcess({
     child.on("close", (code) => resolve(code));
   });
   const pipesClosed = new Promise((resolve) => child.on("close", resolve));
+  // Out of file handles, spawn makes no pipes and reports the error next.
+  if (!child.stdout) await exited;
 
   // One stop per run, which a timeout and a cancel share. It also runs for an exited Codex: on POSIX
   // the commands it started stay in its process group.

@@ -43,6 +43,8 @@ export async function readRateLimits({ command, commandArgs = [], timeoutMs = 10
     }, timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => finish(null));
+    // Out of file handles, spawn makes no pipes and reports the error next.
+    if (!child.stdin) return;
     child.stdin.on("error", () => {});
     child.stdout.on("data", (chunk) => {
       buffer += chunk;
