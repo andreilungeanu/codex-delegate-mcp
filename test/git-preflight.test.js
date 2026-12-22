@@ -189,6 +189,8 @@ test("a repository git refuses to open is refused in git's words, not as a missi
   const workspace = await mkdtemp(path.join(tmpdir(), "cdm-owner-"));
   execFileSync("git", ["init", "-q"], { cwd: workspace, windowsHide: true });
   process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = "1";
+  // GitHub's runners trust every directory in git's system config.
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
   try {
     await assert.rejects(preflightReviewTarget({ workspace, reviewTarget: { kind: "uncommitted" } }), (err) => {
       assert.equal(err.code, "invalid_workspace");
@@ -199,5 +201,6 @@ test("a repository git refuses to open is refused in git's words, not as a missi
     assert.equal(await isGitRepo(workspace), null);
   } finally {
     delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
+    delete process.env.GIT_CONFIG_NOSYSTEM;
   }
 });
