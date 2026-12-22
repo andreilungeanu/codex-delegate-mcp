@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-22
+
+### Security
+
+- On Windows, `codex`, `git`, `where` and `taskkill` could run from the workspace or the server's
+  own directory when a program of that name was there. `codex` and `git` now come from `PATH`'s
+  absolute directories, and `taskkill` from `System32`.
+
+### Changed
+
+- `PATH` is searched for Codex only when no standalone install answers, without `where` or `which`.
+  On Windows with a standalone install, finding Codex takes about 65 ms instead of 140 (measured).
+- On Windows a standalone Codex that fails `--version` gives way to the one on `PATH`, as on Linux
+  and macOS.
+- MCP SDK 2.6.0.
+
+### Fixed
+
+- Running out of file handles fails the run that could not start instead of the whole server.
+- A standalone Codex installed under `CODEX_HOME` is found, and so is a Codex on `PATH` on a system
+  without `which`.
+- `cancel` with both ids stops a run only when both name it.
+- `model_provider` is read past multi-line strings, arrays and quoted keys in `config.toml`.
+- A git that times out no longer blocks a review, and a repository git refuses to open is reported
+  in git's words.
+- `doctor deep` reports an unusable sandbox probe directory instead of failing.
+- PRIVACY.md names the release check `doctor` makes, and TERMS.md which runs may change files.
+
 ## [3.7.0] - 2026-12-20
 
 Custom models: Codex Delegate runs any model the provider in your Codex config serves, a local
