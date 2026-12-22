@@ -1,13 +1,10 @@
-import { copyFileSync, linkSync } from "node:fs";
+import { copyFileSync } from "node:fs";
 import process from "node:process";
 
 /** Node under another program's name, so that program's first argument is run as a script. */
 export function nodeAs(file) {
-  try {
-    linkSync(process.execPath, file);
-  } catch {
-    copyFileSync(process.execPath, file);
-  }
+  // Not a hard link: under Node 20 Windows refuses to delete one to the running node.exe.
+  copyFileSync(process.execPath, file);
   return file;
 }
 
