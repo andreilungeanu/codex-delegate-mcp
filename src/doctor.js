@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import process from "node:process";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -330,11 +331,12 @@ export async function probeSandbox(agent, execFileImpl, warnings, { fullAccess =
 }
 
 async function sandboxMkdir(agent, execFileImpl, profile, dir, platform) {
-  const target = path.join(dir, "probe");
+  // A name of its own: another doctor may be probing the same directory.
+  const name = `probe-${randomUUID()}`;
+  const target = path.join(dir, name);
   mkdirSync(dir, { recursive: true });
-  rmSync(target, { recursive: true, force: true });
   // System shells, so the probe depends on nothing outside the OS.
-  const command = platform === "win32" ? ["cmd", "/d", "/c", "mkdir probe & echo started"] : ["sh", "-c", "mkdir probe; echo started"];
+  const command = platform === "win32" ? ["cmd", "/d", "/c", `mkdir ${name} & echo started`] : ["sh", "-c", `mkdir ${name}; echo started`];
   let stdout = "";
   let detail = "";
   try {

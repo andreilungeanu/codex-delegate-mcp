@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { runDoctor, readLatestCodexVersion, probeSandbox } from "../src/doctor.js";
 import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
 import { VERSION } from "../src/version.js";
@@ -674,6 +674,9 @@ test("a CLI without --network-only leaves the network unreported, and a stalled 
   assert.deepEqual(stalled.warnings, ["`codex doctor --network-only` did not finish within 30s."]);
 });
 
+/** The directory a sandbox probe asks its shell to make. */
+const probeName = (args) => args.at(-1).match(/^mkdir (\S+?)[; ]/)[1];
+
 /** `codex sandbox -P <profile> -C <dir> -- ...`, where each profile does what `behave` says. */
 function sandboxExec(behave) {
   return async (_cmd, args) => {
@@ -682,7 +685,7 @@ function sandboxExec(behave) {
     const dir = args[4];
     const act = behave[profile];
     if (act === "write") {
-      mkdirSync(path.join(dir, "probe"));
+      mkdirSync(path.join(dir, probeName(args)));
       return { stdout: "started\n", stderr: "" };
     }
     if (act === "refuse") return { stdout: "Access is denied.\nstarted\n", stderr: "" };
@@ -696,7 +699,22 @@ test("the sandbox probe passes when agent's sandbox writes and the read-only one
   const out = await probeSandbox(resolved, sandboxExec({ ":workspace": "write", ":read-only": "refuse" }), warnings, { root });
   assert.deepEqual(out, { "workspace-write": "wrote", "read-only": "refused" });
   assert.deepEqual(warnings, []);
-  assert.equal(existsSync(path.join(root, "workspace", "probe")), false);
+  assert.deepEqual(readdirSync(path.join(root, "workspace")), []);
+});
+
+test("a second sandbox probe of the same directory leaves the first one's answer alone", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "cdm-sandbox-"));
+  const exec = sandboxExec({ ":workspace": "write", ":read-only": "refuse" });
+  const answers = { "workspace-write": "wrote", "read-only": "refused" };
+  const warnings = [];
+  let second;
+  // The second probe starts and ends between the first one's write and its look at the directory.
+  const first = await probeSandbox(resolved, async (cmd, args) => {
+    const done = await exec(cmd, args);
+    if (args[2] === ":workspace") second = await probeSandbox(resolved, exec, warnings, { root });
+    return done;
+  }, warnings, { root });
+  assert.deepEqual([first, second, warnings], [answers, answers, []]);
 });
 
 test("a sandbox that cannot start, refuses agent's write, or lets a read-only write through is a warning", async () => {
