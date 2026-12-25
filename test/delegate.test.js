@@ -442,6 +442,55 @@ test("fast on a resume is reported as not applied, and on a new thread raises no
   assert.equal((await run({})).warnings, undefined);
 });
 
+test("a resume that names only a model or only a level keeps the thread's other one", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-thread-"));
+  const script = path.join(dir, "codex.js");
+  // Stands in for `codex app-server`: answers thread/read for the one thread it knows, as Codex 0.180.0 does.
+  await writeFile(script, `
+    if (process.argv[2] !== "app-server") process.exit(9);
+    require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const { id, method, params } = JSON.parse(line);
+      if (method === "initialize") console.log(JSON.stringify({ id, result: {} }));
+      if (method !== "thread/read") return;
+      const known = params.threadId === "thread-existing";
+      console.log(JSON.stringify(known
+        ? { id, result: { thread: { id: params.threadId, model: "gpt-6-sol", reasoningEffort: "ultra" } } }
+        : { id, error: { code: -32600, message: "thread not loaded" } }));
+    });`);
+  const run = async (args) => {
+    let sent;
+    const id = args.resumeThreadId ?? "thread-existing";
+    const options = delegateOptions(id);
+    const out = await executeDelegate(
+      { spec: "continue", workspace: process.cwd(), resumeThreadId: id, ...args },
+      {
+        ...options,
+        resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.180.0" }),
+        runProcess: (opts) => ((sent = opts.args), options.runProcess(opts)),
+      }
+    );
+    assert.equal(out.status, "completed");
+    const model = sent.includes("--model") ? sent[sent.indexOf("--model") + 1] : undefined;
+    return { model, effort: sent.find((a) => a.startsWith("--effort="))?.slice(9), warnings: out.warnings };
+  };
+
+  assert.deepEqual(await run({ reasoningEffort: "low" }), { model: "gpt-6-sol", effort: "low", warnings: undefined });
+  assert.deepEqual(await run({ model: "gpt-6-astra" }), { model: "gpt-6-astra", effort: "ultra", warnings: undefined });
+  assert.deepEqual(await run({}), { model: undefined, effort: undefined, warnings: undefined });
+
+  // gpt-5.6-luna tops out at max, so the thread's ultra is not carried to it.
+  const capped = await run({ model: "gpt-5.6-luna" });
+  assert.equal(capped.effort, undefined);
+  assert.match(capped.warnings.join(), /^gpt-5\.6-luna does not advertise the thread's reasoning level, ultra,/);
+
+  const noModel = await run({ resumeThreadId: "gone", reasoningEffort: "low" });
+  assert.deepEqual([noModel.model, noModel.effort], [undefined, "low"]);
+  assert.match(noModel.warnings.join(), /did not report the thread's model/);
+  const noLevel = await run({ resumeThreadId: "gone", model: "gpt-6-sol" });
+  assert.deepEqual([noLevel.model, noLevel.effort], ["gpt-6-sol", undefined]);
+  assert.match(noLevel.warnings.join(), /did not report the thread's reasoning level/);
+});
+
 test("on a custom provider no model or level is sent unless named, and a named one skips the catalog check", async () => {
   const sent = [];
   let catalogReads = 0;

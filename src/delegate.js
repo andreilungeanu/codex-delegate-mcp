@@ -12,6 +12,7 @@ import {
 } from "./command.js";
 import { readModelCatalog, catalogSlugs, listedSlugs, modelEfforts } from "./model-catalog.js";
 import { resolveCodex } from "./resolve-codex.js";
+import { askAppServer } from "./app-server.js";
 import {
   runCodexProcess,
   cancelledBeforeSpawn,
@@ -28,6 +29,9 @@ import { codedError } from "./errors.js";
 // Under the ~2.5s an unknown model costs at the API. Not lower: a session's first call usually
 // refetches the catalog, and that is when an unusual model name is most likely.
 const MODEL_CHECK_MS = 1000;
+
+// `thread/read` answers in about 160 ms (measured); a Codex that hangs costs the resume no more than this.
+const THREAD_READ_MS = 5000;
 
 const FAST_ON_RESUME =
   "fast was not applied: Codex keeps a resumed thread on the speed it started with. Fast mode needs a new thread.";
@@ -131,6 +135,9 @@ export async function executeDelegate(rawArgs, options = {}) {
     const trusted = request.model && !provider
       ? await assertKnownModel(request.model, { command: codex.command, commandArgs, readCatalog, catalog })
       : catalog;
+    if (cancelled()) return cancelledBeforeSpawn();
+    const keptNote = await keepThreadSettings(request, { command: codex.command, commandArgs, models: trusted });
+    if (keptNote) warnings.push(keptNote);
     if (cancelled()) return cancelledBeforeSpawn();
     const effortNote = effortWarning(request, trusted);
     if (effortNote) warnings.push(effortNote);
@@ -253,6 +260,34 @@ async function assertKnownModel(model, { command, commandArgs, readCatalog, cata
       ? `Unknown model ${JSON.stringify(model)}. This Codex CLI offers: ${offered.join(", ")}.`
       : `Unknown model ${JSON.stringify(model)}.`
   );
+}
+
+/**
+ * Codex restores a thread's model and level only on a resume that names neither: one that names either runs
+ * its config's value for the other. This fills in the thread's, and returns a warning when it cannot.
+ *
+ * @param {{ resumeThreadId?: string, model?: string, reasoningEffort?: string }} request
+ * @param {{ command: string, commandArgs: string[], models: any[] | null | undefined }} options
+ */
+async function keepThreadSettings(request, { command, commandArgs, models }) {
+  const { resumeThreadId: threadId, model, reasoningEffort } = request;
+  if (!threadId || Boolean(model) === Boolean(reasoningEffort)) return null;
+  const answer = await askAppServer({ command, commandArgs, method: "thread/read", params: { threadId }, timeoutMs: THREAD_READ_MS });
+  const thread = answer?.thread;
+  if (!model) {
+    if (thread?.model) request.model = thread.model;
+    else return "Codex did not report the thread's model, so this resume runs the model in Codex's config. Name model to choose it.";
+    return null;
+  }
+  if (!thread) return "Codex did not report the thread's reasoning level, so this resume runs the level in Codex's config. Name reasoningEffort to choose it.";
+  // Null on a thread that never had one set.
+  if (!thread.reasoningEffort) return null;
+  const levels = modelEfforts(models, model);
+  if (levels && !levels.includes(thread.reasoningEffort)) {
+    return `${model} does not advertise the thread's reasoning level, ${thread.reasoningEffort}, so this resume runs the level in Codex's config. Name reasoningEffort to choose it.`;
+  }
+  request.reasoningEffort = thread.reasoningEffort;
+  return null;
 }
 
 /**
