@@ -421,6 +421,18 @@ test("a resume that names no model or level sends neither, so Codex keeps the th
   assert.ok(sent[1].includes('model_reasoning_effort="low"'));
 });
 
+test("the resolved CLI's version decides between a dedicated flag and -c", async () => {
+  for (const [version, expected] of [["0.180.0", "--effort=low"], ["0.179.0", 'model_reasoning_effort="low"']]) {
+    let sent;
+    const options = delegateOptions("thread-1");
+    await executeDelegate(
+      { spec: "x", workspace: process.cwd(), reasoningEffort: "low" },
+      { ...options, resolve: () => ({ command: "/bin/codex", version }), runProcess: (opts) => ((sent = opts.args), options.runProcess(opts)) }
+    );
+    assert.ok(sent.includes(expected), `${version}: ${sent.join(" ")}`);
+  }
+});
+
 test("fast on a resume is reported as not applied, and on a new thread raises nothing", async () => {
   const run = (args) => executeDelegate({ spec: "x", workspace: process.cwd(), fast: true, ...args }, delegateOptions("thread-existing"));
   const resumed = await run({ resumeThreadId: "thread-existing" });

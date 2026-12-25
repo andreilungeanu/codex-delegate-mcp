@@ -139,6 +139,43 @@ test("a resume sends no service tier, since Codex keeps the thread's", () => {
   assert.ok(!args.some((a) => /service.tier|fast_mode/.test(a)), args.join(" "));
 });
 
+test("Codex 0.180.0 and later gets a flag for each setting that has one, and -c for the rest", () => {
+  const settings = (request, options) => {
+    const { args } = buildCodexArgs(
+      { spec: "x", workspace: "/repo", webSearch: true, reasoningEffort: "high", fast: true, ...request },
+      { resultFile: "/tmp/out.txt", cliVersion: "0.180.0", ...options }
+    );
+    const valued = ["--approvals-reviewer", "--web-search", "--service-tier"];
+    return args.flatMap((a, i) => {
+      if (valued.includes(a)) return [`${a} ${args[i + 1]}`];
+      if (a === "-c") return [args[i + 1].split("=")[0]];
+      return a.startsWith("--effort") ? [a] : [];
+    });
+  };
+  const review = { mode: "review", reviewTarget: { kind: "uncommitted" } };
+  const agent = ["approval_policy", "--approvals-reviewer auto-review", "sandbox_workspace_write.network_access", "--web-search live"];
+  const fast = ["--service-tier fast", "features.fast_mode"];
+
+  assert.deepEqual(settings({ mode: "agent" }), [...agent, ...fast, "--effort=high"]);
+  assert.deepEqual(settings({ mode: "agent", resumeThreadId: "tid" }), [...agent, "--effort=high"]);
+  assert.deepEqual(settings({ mode: "ask", webSearch: false }), ["approval_policy", "--web-search disabled", ...fast, "--effort=high"]);
+  assert.deepEqual(settings(review), ["approval_policy", ...fast, "--effort=high", "developer_instructions"]);
+  assert.deepEqual(settings({ mode: "agent" }, { fullAccess: true }), ["--web-search live", ...fast, "--effort=high"]);
+});
+
+test("a Codex older than 0.180.0, or of unknown version, gets -c, since it refuses the flags", () => {
+  for (const cliVersion of ["0.179.0", "0.99.0", null, undefined]) {
+    const { args } = buildCodexArgs(
+      { spec: "x", mode: "agent", workspace: "/repo", webSearch: true, reasoningEffort: "high", fast: true },
+      { resultFile: "/tmp/out.txt", cliVersion }
+    );
+    assert.ok(!args.some((a) => /^--(approvals-reviewer|web-search|service-tier|effort)/.test(a)), args.join(" "));
+    for (const setting of ['approvals_reviewer="auto_review"', 'web_search="live"', 'service_tier="fast"', 'model_reasoning_effort="high"']) {
+      assert.equal(args[args.indexOf(setting) - 1], "-c", setting);
+    }
+  }
+});
+
 test("whitespace-only model is rejected; blank reasoningEffort falls back", () => {
   assert.throws(
     () => validateDelegateInput({ workspace: process.cwd(), spec: "x", model: "   " }),

@@ -145,7 +145,12 @@ export async function executeDelegate(rawArgs, options = {}) {
         await writeFile(outputSchemaFile, JSON.stringify(PLAN_SCHEMA), "utf8");
       }
 
-      const built = buildCodexArgs(request, { resultFile, outputSchemaFile, fullAccess: isFullAccess(env) });
+      const built = buildCodexArgs(request, {
+        resultFile,
+        outputSchemaFile,
+        fullAccess: isFullAccess(env),
+        cliVersion: codex.version,
+      });
 
       return await runProcess({
         command: codex.command,

@@ -46,6 +46,14 @@ it cancels a run only when both name it. With neither, it cancels everything act
 
 `doctor` reports diagnostics without a model turn. `agent.latestVersion` is the newest release on the channel `codex update` installs from, with a warning when it is newer than the installed CLI; it is left out when the channel cannot be read. Sections with nothing to report (an inactive recursion guard, unset environment knobs) are left out. `auth.provider` names a custom provider; with one, a logged-out `codex login status` is not a warning and `deep` reports `models` as `{ ran: false, reason: "custom provider" }`. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's span, used percent and reset time, plus `limitReached`, `credits` and `resetCredits` when Codex reports them, or `{ ran: false, reason: "unreadable" }`; the plan goes to `auth.plan`), help-surface checks, which report only through `warnings`, `network` (`codex doctor --network-only`: the overall status and each check that is not `ok`, each also a warning with Codex's remediation; `{ ran: false }` on a CLI without it) and `sandbox` (a directory created under `codex sandbox -P :workspace` and `-P :read-only`, with no model call: `workspace-write` should read `wrote` and `read-only` `refused`; anything else is a warning; skipped under `CODEX_DELEGATE_FULL_ACCESS`; `{ ran: false }` with the reason when its temp directory cannot be used). Its payload is the tool result itself.
 
+## Codex settings and CLI versions
+
+Codex CLI 0.180.0 and later gets `--effort`, `--web-search`, `--service-tier` and
+`--approvals-reviewer`. Earlier CLIs refuse those flags, so they, and a CLI whose version cannot be
+read, get the same settings as `-c` config keys. The approval policy, the sandbox's network access,
+the Fast mode feature gate and the review brief go through `-c` on every version. `doctor deep`
+checks the CLI's help for the flags its version is passed.
+
 ## Web search
 
 Codex runs connected. `webSearch: true` is the default, which sets `web_search="live"` in `agent`,

@@ -10,7 +10,8 @@ may do depends on its mode:
   a request to step outside the sandbox is refused.
 - `agent` runs in Codex's **workspace-write sandbox with network on and its auto-reviewer**
   (`--sandbox workspace-write`, `sandbox_workspace_write.network_access=true`,
-  `approval_policy="on-request"`, `approvals_reviewer="auto_review"`): it writes inside `workspace`
+  `approval_policy="on-request"`, and `--approvals-reviewer auto-review`, or
+  `approvals_reviewer="auto_review"` before Codex CLI 0.180.0): it writes inside `workspace`
   and reaches the network without review, and the auto-reviewer approves or refuses each write
   outside it and each command Codex's rules hold for review. The reviewer is a model and can approve
   an action it should refuse. Windows' elevated sandbox fails HTTPS from curl, `Invoke-WebRequest`

@@ -3,6 +3,7 @@ import path from "node:path";
 import { statSync } from "node:fs";
 import { z } from "zod";
 import { codedError } from "./errors.js";
+import { parseVersion, compareSemver } from "./resolve-codex.js";
 
 /** @type {readonly [string, ...string[]]} */
 export const MODES = Object.freeze(["agent", "plan", "ask", "review"]);
@@ -38,6 +39,18 @@ const { $schema: _dialect, ...planJsonSchema } = z.toJSONSchema(planSchema);
 export const PLAN_SCHEMA = Object.freeze(planJsonSchema);
 
 /**
+ * Codex 0.180.0 added flags for the settings the bridge passed with `-c`, and prints a deprecation line on
+ * stderr for each one still passed that way. Earlier CLIs refuse the flags, so an older or unknown version
+ * gets `-c`.
+ *
+ * @param {string | null | undefined} cliVersion
+ */
+export function hasDedicatedFlags(cliVersion) {
+  const version = parseVersion(cliVersion);
+  return version !== null && compareSemver(version, [0, 180, 0]) >= 0;
+}
+
+/**
  * Build argv for one `codex exec` invocation.
  * Codex binary is resolved separately; this only returns args after the executable.
  *
@@ -47,12 +60,14 @@ export const PLAN_SCHEMA = Object.freeze(planJsonSchema);
  *   outputSchemaFile?: string | null,
  *   platform?: string,
  *   fullAccess?: boolean,
+ *   cliVersion?: string | null,
  * }} [options]
  */
-export function buildCodexArgs(request, { resultFile, outputSchemaFile, platform = process.platform, fullAccess = false } = {}) {
-  if (request.mode === "review") return buildReviewArgs(request, { resultFile, platform, fullAccess });
-  if (request.resumeThreadId) return buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess });
-  return buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess });
+export function buildCodexArgs(request, { resultFile, outputSchemaFile, platform = process.platform, fullAccess = false, cliVersion = null } = {}) {
+  const flags = hasDedicatedFlags(cliVersion);
+  if (request.mode === "review") return buildReviewArgs(request, { resultFile, platform, fullAccess, flags });
+  if (request.resumeThreadId) return buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess, flags });
+  return buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess, flags });
 }
 
 /**
@@ -94,11 +109,11 @@ function assertReviewArgvLength(args) {
   );
 }
 
-function buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess }) {
+function buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess, flags }) {
   const args = [
     "exec",
-    ...permissionFlags(request.mode, fullAccess),
-    ...commonFlags(request, resultFile, outputSchemaFile),
+    ...permissionFlags(request.mode, fullAccess, flags),
+    ...commonFlags(request, resultFile, outputSchemaFile, flags),
     ...imageArgs(request.images),
     "--cd",
     request.workspace,
@@ -110,14 +125,14 @@ function buildInitialArgs(request, { resultFile, outputSchemaFile, fullAccess })
   return { args, stdin: request.spec };
 }
 
-function buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess }) {
+function buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess, flags }) {
   // `codex exec resume` has no --cd: CLI 0.172.0+ runs the turn in the thread's saved
   // directory, earlier CLIs in the child's cwd, which delegate.js sets to request.workspace.
   const args = [
     "exec",
-    ...permissionFlags(request.mode, fullAccess),
+    ...permissionFlags(request.mode, fullAccess, flags),
     "resume",
-    ...commonFlags(request, resultFile, outputSchemaFile),
+    ...commonFlags(request, resultFile, outputSchemaFile, flags),
     ...imageArgs(request.images),
     "--skip-git-repo-check",
     // The thread id is positional too: --last here must never select another thread.
@@ -128,12 +143,12 @@ function buildResumeArgs(request, { resultFile, outputSchemaFile, fullAccess }) 
   return { args, stdin: request.spec };
 }
 
-function buildReviewArgs(request, { resultFile, platform, fullAccess }) {
+function buildReviewArgs(request, { resultFile, platform, fullAccess, flags }) {
   const args = [
     "exec",
-    ...permissionFlags(request.mode, fullAccess),
+    ...permissionFlags(request.mode, fullAccess, flags),
     "review",
-    ...commonFlags(request, resultFile, null),
+    ...commonFlags(request, resultFile, null, flags),
     "-c",
     `developer_instructions=${tomlString(request.spec)}`,
     "--skip-git-repo-check",
@@ -154,13 +169,14 @@ export function isFullAccess(env) {
  * What a run may do without review, by mode. `codex exec` takes these before `resume` and `review`, not after.
  * Full access is for a machine or provider where Codex's sandbox or reviewer cannot run.
  */
-function permissionFlags(mode, fullAccess) {
+function permissionFlags(mode, fullAccess, flags) {
   if (fullAccess) return ["--dangerously-bypass-approvals-and-sandbox"];
   if (mode === "agent") {
     return [
       // What --approve-for-me sets, with the sandbox as --sandbox: a `default_permissions` profile in config.toml
       // outranks a -c sandbox_mode and would switch the sandbox off.
-      "--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"',
+      "--sandbox", "workspace-write", "-c", 'approval_policy="on-request"',
+      ...(flags ? ["--approvals-reviewer", "auto-review"] : ["-c", 'approvals_reviewer="auto_review"']),
       // With network off, Linux's seccomp filter also fails Node's execSync and spawnSync (openai/codex#64509).
       "-c", "sandbox_workspace_write.network_access=true",
     ];
@@ -169,7 +185,7 @@ function permissionFlags(mode, fullAccess) {
   return ["--sandbox", "read-only", "-c", 'approval_policy="never"'];
 }
 
-function commonFlags(request, resultFile, outputSchemaFile) {
+function commonFlags(request, resultFile, outputSchemaFile, flags) {
   const args = [
     "--json",
     "--output-last-message",
@@ -180,18 +196,23 @@ function commonFlags(request, resultFile, outputSchemaFile) {
   ];
 
   // Codex turns web search off in every review itself.
-  if (request.mode !== "review") args.push("-c", `web_search=${tomlString(request.webSearch ? "live" : "disabled")}`);
+  if (request.mode !== "review") {
+    const search = request.webSearch ? "live" : "disabled";
+    args.push(...(flags ? ["--web-search", search] : ["-c", `web_search=${tomlString(search)}`]));
+  }
 
   // A resumed thread keeps the service tier it started with, whatever the run asks for (measured on
   // Codex 0.177.4, 0.179.0 and 0.180.0); delegate.js warns.
   if (request.fast && !request.resumeThreadId) {
-    args.push("-c", 'service_tier="fast"', "-c", "features.fast_mode=true");
+    args.push(...(flags ? ["--service-tier", "fast"] : ["-c", 'service_tier="fast"']), "-c", "features.fast_mode=true");
   }
 
   if (outputSchemaFile) args.push("--output-schema", outputSchemaFile);
   if (request.model) args.push("--model", request.model);
   if (request.reasoningEffort) {
-    args.push("-c", `model_reasoning_effort=${tomlString(request.reasoningEffort)}`);
+    // One token: the level is the caller's text, and a leading `-` would read as another flag.
+    if (flags) args.push(`--effort=${request.reasoningEffort}`);
+    else args.push("-c", `model_reasoning_effort=${tomlString(request.reasoningEffort)}`);
   }
   return args;
 }

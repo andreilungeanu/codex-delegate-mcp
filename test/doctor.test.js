@@ -255,6 +255,18 @@ test("exec's help is checked for the permission flags the configured access pass
   ]);
 });
 
+test("from 0.180.0 each exec surface is checked for the dedicated flags delegation passes there", async () => {
+  const missing = async (version, env = {}) =>
+    (await runDoctor(options({ deep: true, env, resolve: () => ({ ...resolved, version }), execFileImpl: async () => ({ stdout: `${HELP} --dangerously-bypass-approvals-and-sandbox`, stderr: "" }) })))
+      .warnings.map((w) => w.match(/^`codex (.+) --help` does not list (\S+),/)?.slice(1).join(" "));
+  const review = ["exec review --service-tier", "exec review --effort"];
+  const resume = ["exec resume --web-search", "exec resume --effort"];
+  const exec = ["exec --web-search", "exec --service-tier", "exec --effort"];
+  assert.deepEqual(await missing("0.180.0"), ["exec --approvals-reviewer", ...exec, ...review, ...resume]);
+  assert.deepEqual(await missing("0.180.0", { CODEX_DELEGATE_FULL_ACCESS: "1" }), [...exec, ...review, ...resume]);
+  assert.deepEqual(await missing("0.179.0"), []);
+});
+
 test("a help surface that lists a longer flag does not pass for the one delegation passes", async () => {
   const out = await runDoctor(
     options({ deep: true, execFileImpl: async () => ({ stdout: "--json-schema --output-last-message --sandbox-mode", stderr: "" }) })

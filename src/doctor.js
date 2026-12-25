@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveCodex, parseVersion, compareSemver } from "./resolve-codex.js";
-import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, isFullAccess } from "./command.js";
+import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT, isFullAccess, hasDedicatedFlags } from "./command.js";
 import { readModelCatalog, listedModels, effortsOf } from "./model-catalog.js";
 import { readRateLimits, describeUsage } from "./account.js";
 import { isGitRepo } from "./git-preflight.js";
@@ -235,6 +235,14 @@ async function probeLogin(agent, execFileImpl) {
 async function checkHelpSurfaces(agent, execFileImpl, warnings, fullAccess) {
   // `codex exec` takes the permission flags ahead of `review` and `resume`, so only its help lists them.
   const permissions = fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox"];
+  /** @type {Record<string, string[]>} */
+  const dedicated = hasDedicatedFlags(agent.version)
+    ? {
+        exec: [...(fullAccess ? [] : ["--approvals-reviewer"]), "--web-search", "--service-tier", "--effort"],
+        "exec review": ["--service-tier", "--effort"],
+        "exec resume": ["--web-search", "--effort"],
+      }
+    : {};
   for (const surface of ["exec", "exec review", "exec resume"]) {
     let help = "";
     try {
@@ -245,7 +253,7 @@ async function checkHelpSurfaces(agent, execFileImpl, warnings, fullAccess) {
       warnings.push(`\`codex ${surface} --help\` failed (${why}); delegation runs through it.`);
       continue;
     }
-    for (const flag of ["--json", "--output-last-message", ...(surface === "exec" ? permissions : [])]) {
+    for (const flag of ["--json", "--output-last-message", ...(surface === "exec" ? permissions : []), ...(dedicated[surface] ?? [])]) {
       // Whole flag only: `--sandbox` must not pass on `--sandbox-mode`.
       if (!new RegExp(`${flag}(?![\\w-])`).test(help)) warnings.push(`\`codex ${surface} --help\` does not list ${flag}, which delegation passes.`);
     }
