@@ -177,9 +177,10 @@ function commonFlags(request, resultFile, outputSchemaFile) {
     // The user's ~/.codex/config.toml applies, with its plugins and MCP servers; what follows overrides it.
     "--disable",
     "hooks",
-    "-c",
-    `web_search=${tomlString(request.webSearch ? "live" : "disabled")}`,
   ];
+
+  // Codex turns web search off in every review itself.
+  if (request.mode !== "review") args.push("-c", `web_search=${tomlString(request.webSearch ? "live" : "disabled")}`);
 
   if (request.fast) {
     args.push("-c", 'service_tier="fast"', "-c", "features.fast_mode=true");

@@ -406,6 +406,16 @@ test("webSearch drives the Codex web search mode", () => {
   assert.ok(on.args.includes('web_search="live"'));
 });
 
+test("a review sends no web search setting, which Codex turns off there itself", () => {
+  for (const webSearch of [true, false]) {
+    const { args } = buildCodexArgs(
+      { spec: "x", mode: "review", workspace: "/repo", webSearch, reviewTarget: { kind: "uncommitted" } },
+      { resultFile: "/tmp/out.txt" }
+    );
+    assert.ok(!args.some((a) => /web.search/.test(a)), args.join(" "));
+  }
+});
+
 test("the plan schema Codex is given is closed and requires every field", () => {
   assert.deepEqual(PLAN_SCHEMA, {
     type: "object",

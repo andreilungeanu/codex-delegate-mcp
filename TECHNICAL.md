@@ -48,8 +48,8 @@ it cancels a run only when both name it. With neither, it cancels everything act
 
 ## Web search
 
-Codex runs connected. `webSearch: true` is the default, which sets `web_search="live"` in every
-mode.
+Codex runs connected. `webSearch: true` is the default, which sets `web_search="live"` in `agent`,
+`plan` and `ask`. Codex turns web search off in every `review`, so the bridge sends no setting there.
 
 `webSearch: false` sets `web_search="disabled"` and nothing else; the shell's network follows the
 mode, as [SECURITY.md](SECURITY.md) describes.
