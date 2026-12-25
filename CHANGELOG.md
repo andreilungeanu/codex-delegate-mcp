@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-25
+
+### Added
+
+- Progress names what an MCP server reports of a call it runs as a task, which Codex CLI 0.180.0 and
+  later prints: `mcp: server/tool: message`, up to 400 characters.
+- `doctor deep` checks that the help of Codex CLI 0.180.0 and later lists the flags delegation passes
+  for effort, web search, service tier and reviewer.
+
+### Changed
+
+- Codex CLI 0.180.0 and later gets `--effort`, `--web-search`, `--service-tier` and
+  `--approvals-reviewer`, where it prints a deprecation warning for the same settings as `-c`. Earlier
+  CLIs, and one whose version cannot be read, still get `-c`.
+- `fast: true` on a resume returns a warning and sends nothing: Codex keeps a resumed thread on the
+  speed it started with (measured on 0.177.4, 0.179.0 and 0.180.0).
+- `review` sends no web search setting; Codex turns web search off there itself.
+- `doctor deep` says the API may refuse a default model missing from the catalog, not that it will.
+
+### Fixed
+
+- A resume that names only `model` or only `reasoningEffort` keeps the thread's other one. Codex ran
+  the one in `config.toml`. A warning says when the thread's could not be kept.
+
 ## [3.8.0] - 2026-12-22
 
 ### Security
