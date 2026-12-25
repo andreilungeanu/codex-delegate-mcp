@@ -1,70 +1,14 @@
-import { spawn } from "node:child_process";
-import { stopChild } from "./proc.js";
-import { VERSION } from "./version.js";
+import { askAppServer } from "./app-server.js";
 
 /** A window at or above this share of its limit is raised as a warning. */
 const USAGE_WARN_PERCENT = 80;
 
 /**
- * `account/rateLimits/read` from `codex app-server`, no model call; experimental in Codex's help, so
- * anything but a well-formed answer is null. It exits once stdin closes; the kill is for one that hangs.
- *
+ * The account's plan and usage windows, or null.
  * @param {{ command?: string | null, commandArgs?: string[], timeoutMs?: number }} options
- * @returns {Promise<any | null>}
  */
-export async function readRateLimits({ command, commandArgs = [], timeoutMs = 10_000 }) {
-  if (!command) return null;
-  let child;
-  try {
-    child = spawn(command, [...commandArgs, "app-server"], {
-      stdio: ["pipe", "pipe", "ignore"],
-      windowsHide: true,
-      shell: false,
-    });
-  } catch {
-    return null;
-  }
-  return new Promise((resolve) => {
-    let buffer = "";
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { child.stdin.end(); } catch {}
-      resolve(value);
-    };
-    const send = (message) => {
-      try { child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`); } catch {}
-    };
-    const timer = setTimeout(() => {
-      finish(null);
-      stopChild(child).catch(() => {});
-    }, timeoutMs);
-    child.on("error", () => finish(null));
-    child.on("exit", () => finish(null));
-    // Out of file handles, spawn makes no pipes and reports the error next.
-    if (!child.stdin) return;
-    child.stdin.on("error", () => {});
-    child.stdout.on("data", (chunk) => {
-      buffer += chunk;
-      let newline;
-      while ((newline = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
-        let message;
-        try { message = JSON.parse(line); } catch { continue; }
-        if (message.id === 1) {
-          if (message.error) return finish(null);
-          send({ method: "initialized" });
-          send({ id: 2, method: "account/rateLimits/read" });
-        } else if (message.id === 2) {
-          finish(message.error ? null : message.result ?? null);
-        }
-      }
-    });
-    send({ id: 1, method: "initialize", params: { clientInfo: { name: "codex-delegate-mcp", version: VERSION } } });
-  });
+export function readRateLimits(options) {
+  return askAppServer({ ...options, method: "account/rateLimits/read" });
 }
 
 /** 300 → "5h", 10080 → "7d". */

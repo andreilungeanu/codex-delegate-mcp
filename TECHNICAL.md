@@ -125,6 +125,7 @@ when `delegate` is called, the call is refused — a delegated agent must not sp
 | `src/ops.js` | Tracks active delegations, assigns delegation IDs, associates running delegations with Codex thread IDs, and implements cancellation. |
 | `src/resolve-codex.js` | Resolves and probes the Codex CLI on every delegation and diagnostic call. See [Codex resolution](#codex-resolution). |
 | `src/doctor.js` | Produces setup diagnostics for the plugin, MCP client, Codex CLI and its latest release, login, workspace, recursion guard and set environment knobs, collecting what needs action in `warnings`; `deep` adds the model catalog, the account's usage, CLI help-surface checks, Codex's network checks and a sandbox write test. |
+| `src/app-server.js` | Sends one request to `codex app-server` and returns its answer, or null. |
 | `src/account.js` | Reads the account's plan and usage windows from `codex app-server` (`account/rateLimits/read`) for `doctor deep`, and warns at 80% of a window or a reached limit. |
 | `src/codex-config.js` | Locates `CODEX_HOME` and reads the provider and model the user's `config.toml` selects. |
 | `src/model-catalog.js` | Reads the Codex model catalog (`codex debug models`) for the model field's description at startup, the model preflight, and the doctor drift checks. |
