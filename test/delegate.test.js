@@ -421,6 +421,15 @@ test("a resume that names no model or level sends neither, so Codex keeps the th
   assert.ok(sent[1].includes('model_reasoning_effort="low"'));
 });
 
+test("fast on a resume is reported as not applied, and on a new thread raises nothing", async () => {
+  const run = (args) => executeDelegate({ spec: "x", workspace: process.cwd(), fast: true, ...args }, delegateOptions("thread-existing"));
+  const resumed = await run({ resumeThreadId: "thread-existing" });
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.warnings.length, 1);
+  assert.match(resumed.warnings[0], /^fast was not applied: .*new thread/);
+  assert.equal((await run({})).warnings, undefined);
+});
+
 test("on a custom provider no model or level is sent unless named, and a named one skips the catalog check", async () => {
   const sent = [];
   let catalogReads = 0;

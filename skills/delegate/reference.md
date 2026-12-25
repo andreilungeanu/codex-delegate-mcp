@@ -39,7 +39,8 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 On CLI 0.172.0 and later a resumed turn runs in the directory the thread started in, whatever
 `workspace` names; `filesReportedByEditTools` stays relative to the `workspace` passed. A resume
 that omits `model` or `reasoningEffort` keeps the thread's on CLI 0.178.0 and later, and runs
-Codex's own default on earlier CLIs. A `review`,
+Codex's own default on earlier CLIs. A thread keeps the speed it started with: `fast` applies to new
+threads only. A `review`,
 or a run that failed before Codex published a thread, cannot be resumed; rerun it instead. A task
 id works as `resumeThreadId` only while this server process runs. IDs beginning with `-` are
 rejected.

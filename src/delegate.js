@@ -29,6 +29,9 @@ import { codedError } from "./errors.js";
 // refetches the catalog, and that is when an unusual model name is most likely.
 const MODEL_CHECK_MS = 1000;
 
+const FAST_ON_RESUME =
+  "fast was not applied: Codex keeps a resumed thread on the speed it started with. Fast mode needs a new thread.";
+
 /**
  * The MCP task layer passes delegationId (its task id) and two hooks: the thread start, after which
  * the request is answered with the task, and Codex's exit, after which a cancel changes nothing.
@@ -131,6 +134,7 @@ export async function executeDelegate(rawArgs, options = {}) {
     if (cancelled()) return cancelledBeforeSpawn();
     const effortNote = effortWarning(request, trusted);
     if (effortNote) warnings.push(effortNote);
+    if (request.fast && request.resumeThreadId) warnings.push(FAST_ON_RESUME);
 
     const tmp = await mkdtemp(path.join(tmpdir(), "codex-delegate-"));
     try {

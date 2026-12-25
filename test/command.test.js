@@ -131,6 +131,14 @@ test("fast defaults off; only sets Codex service_tier when true", () => {
   assert.ok(onArgs.includes("features.fast_mode=true"));
 });
 
+test("a resume sends no service tier, since Codex keeps the thread's", () => {
+  const { args } = buildCodexArgs(
+    { spec: "x", mode: "agent", workspace: "/repo", resumeThreadId: "tid", fast: true },
+    { resultFile: "/tmp/out.txt" }
+  );
+  assert.ok(!args.some((a) => /service.tier|fast_mode/.test(a)), args.join(" "));
+});
+
 test("whitespace-only model is rejected; blank reasoningEffort falls back", () => {
   assert.throws(
     () => validateDelegateInput({ workspace: process.cwd(), spec: "x", model: "   " }),

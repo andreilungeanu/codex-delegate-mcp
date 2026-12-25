@@ -19,7 +19,7 @@ All optional.
 | `webSearch` | `true` | Web search. Does not affect the worker's shell network. See below. |
 | `worktree` | `false` | Runs a new thread in a Codex-managed git worktree; the result's `worktree` names it. |
 | `images` | none | Image files passed with `--image`, resolved against `workspace`. Not in `review`. |
-| `fast` | `false` | Codex Fast mode (`service_tier=fast`); higher credit use. |
+| `fast` | `false` | Codex Fast mode (`service_tier=fast`); higher credit use. New threads only: a resumed thread keeps the speed it started with, and `fast: true` there returns a warning. |
 | `timeoutMs` | `21600000` | Hard cap for the whole run. |
 
 ### Result envelope

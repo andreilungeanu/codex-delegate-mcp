@@ -182,7 +182,9 @@ function commonFlags(request, resultFile, outputSchemaFile) {
   // Codex turns web search off in every review itself.
   if (request.mode !== "review") args.push("-c", `web_search=${tomlString(request.webSearch ? "live" : "disabled")}`);
 
-  if (request.fast) {
+  // A resumed thread keeps the service tier it started with, whatever the run asks for (measured on
+  // Codex 0.177.4, 0.179.0 and 0.180.0); delegate.js warns.
+  if (request.fast && !request.resumeThreadId) {
     args.push("-c", 'service_tier="fast"', "-c", "features.fast_mode=true");
   }
 
