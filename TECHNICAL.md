@@ -42,6 +42,12 @@ that wedges during launch has nothing else to name it. `cancel` also accepts a `
 cancels every delegation on that thread (a resume and the turn it resumes share one). With both,
 it cancels a run only when both name it. With neither, it cancels everything active.
 
+### Codex as the host
+
+Codex CLI 0.180.0 and later speaks MCP Tasks as a host: `codex exec` was measured taking a `delegate`
+call as a task, reporting the run's progress on the call as it changed, and returning the result
+when the task completed. Earlier CLIs wait on the call.
+
 ## `doctor` tool
 
 `doctor` reports diagnostics without a model turn. `agent.latestVersion` is the newest release on the channel `codex update` installs from, with a warning when it is newer than the installed CLI; it is left out when the channel cannot be read. Sections with nothing to report (an inactive recursion guard, unset environment knobs) are left out. `auth.provider` names a custom provider; with one, a logged-out `codex login status` is not a warning and `deep` reports `models` as `{ ran: false, reason: "custom provider" }`. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's span, used percent and reset time, plus `limitReached`, `credits` and `resetCredits` when Codex reports them, or `{ ran: false, reason: "unreadable" }`; the plan goes to `auth.plan`), help-surface checks, which report only through `warnings`, `network` (`codex doctor --network-only`: the overall status and each check that is not `ok`, each also a warning with Codex's remediation; `{ ran: false }` on a CLI without it) and `sandbox` (a directory created under `codex sandbox -P :workspace` and `-P :read-only`, with no model call: `workspace-write` should read `wrote` and `read-only` `refused`; anything else is a warning; skipped under `CODEX_DELEGATE_FULL_ACCESS`; `{ ran: false }` with the reason when its temp directory cannot be used). Its payload is the tool result itself.
