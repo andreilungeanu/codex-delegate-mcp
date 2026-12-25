@@ -557,6 +557,8 @@ test("a retired default is reported once, by the message that says what it costs
   // Not twice: the default is the one case where the generic message would say less.
   assert.equal(out.warnings.length, 1);
   assert.ok(out.warnings[0].includes(`The default model ${DEFAULT_MODEL} is not in the catalog`));
+  // The catalog omits models the API still serves, so its silence is not a refusal.
+  assert.match(out.warnings[0], /the API may refuse it/);
 });
 
 /** A local release channel answering every request with `handler`; resolves to its URL. */
