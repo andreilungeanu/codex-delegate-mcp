@@ -632,6 +632,33 @@ test("an MCP call is announced once, by server and tool", async () => {
   assert.equal(progress.filter((m) => m === "mcp: exa/web_search_exa").length, 1);
 });
 
+// Printed by Codex 0.180.0 for a delegate call this server answered with a task, arguments and result cut.
+const MCP_TASK_LINES = [
+  '{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"probe","tool":"delegate","arguments":{"mode":"ask","spec":"hello"},"result":null,"error":null,"status":"in_progress"}}',
+  '{"type":"item.updated","item":{"id":"item_2","type":"mcp_tool_call","server":"probe","tool":"delegate","arguments":{"mode":"ask","spec":"hello"},"progress":"thread started: inner-thread","result":null,"error":null,"status":"in_progress"}}',
+  '{"type":"item.updated","item":{"id":"item_2","type":"mcp_tool_call","server":"probe","tool":"delegate","arguments":{"mode":"ask","spec":"hello"},"progress":"running: step 1","result":null,"error":null,"status":"in_progress"}}',
+  '{"type":"item.updated","item":{"id":"item_2","type":"mcp_tool_call","server":"probe","tool":"delegate","arguments":{"mode":"ask","spec":"hello"},"progress":"running: step 2","result":null,"error":null,"status":"in_progress"}}',
+  '{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"probe","tool":"delegate","arguments":{"mode":"ask","spec":"hello"},"result":null,"error":null,"status":"completed"}}',
+];
+
+test("an MCP call that runs as a task reports what its server says of it, and counts as one call", async () => {
+  const progress = [];
+  const long = MCP_TASK_LINES[1].replace("thread started: inner-thread", "y".repeat(500));
+  const blank = MCP_TASK_LINES[1].replace("thread started: inner-thread", " ");
+  const out = await runLines([...MCP_TASK_LINES.slice(0, 4), long, blank, MCP_TASK_LINES[4]], {
+    finalMessage: "ok",
+    onProgress: (m) => progress.push(m),
+  });
+  assert.deepEqual(progress.filter((m) => m.startsWith("mcp")), [
+    "mcp: probe/delegate",
+    "mcp: probe/delegate: thread started: inner-thread",
+    "mcp: probe/delegate: running: step 1",
+    "mcp: probe/delegate: running: step 2",
+    `mcp: probe/delegate: ${"y".repeat(400)}…`,
+  ]);
+  assert.deepEqual(out.execution.toolCalls, { mcp_tool_call: 1 });
+});
+
 // Printed by Codex 0.179.0, a web call cut to its first result.
 const TODO_LINES = [
   '{"type":"item.started","item":{"id":"item_2","type":"todo_list","items":[{"text":"Create a.txt containing the word alpha.","completed":false},{"text":"Create b.txt containing the word beta.","completed":false},{"text":"Run git status --short.","completed":false},{"text":"Reply with one line naming the two files.","completed":false}]}}',

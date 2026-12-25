@@ -367,8 +367,12 @@ function createEventReducer({ emit, onThreadId }) {
       // past, and the JSONL event carries no flag to tell a retry from a verdict.
       state.agentError = readAgentError(event) || state.agentError;
     } else if (event?.type === "item.updated") {
-      // Codex 0.179 sends item.updated for a todo_list only.
-      if (event.item?.type === "todo_list") announceTodo(event.item);
+      // A to-do list, or from Codex 0.180 what a server says of a call it answered with a task.
+      const item = event.item;
+      if (item?.type === "todo_list") announceTodo(item);
+      else if (item?.type === "mcp_tool_call" && oneLine(item.progress)) {
+        emit(`${mcpCallLabel(item)}: ${noteText(oneLine(item.progress))}`);
+      }
     } else if (event?.type === "item.started" || event?.type === "item.completed") {
       const item = event.item;
       if (!item) return;
@@ -403,9 +407,7 @@ function createEventReducer({ emit, onThreadId }) {
         // Codex fills in the query and action only once the call returns.
         if (!started) emit(describeWebCall(item));
       } else if (item.type === "mcp_tool_call") {
-        if (started) {
-          emit(item.server && item.tool ? `mcp: ${item.server}/${item.tool}` : "mcp tool call");
-        }
+        if (started) emit(mcpCallLabel(item));
       } else if (item.type === "collab_tool_call") {
         // A `wait` only idles until a subagent ends, which sub_agent_activity reports.
         if (started && item.tool === "spawn_agent") emit("subagent started");
@@ -414,7 +416,7 @@ function createEventReducer({ emit, onThreadId }) {
       } else if (item.type === "agent_message") {
         // The final_answer phase is the result. Commentary is the agent's note between tool calls.
         const text = item.phase === "commentary" ? oneLine(item.text) : "";
-        if (text) emit(`Codex: ${text.length > MAX_NOTE_CHARS ? text.slice(0, MAX_NOTE_CHARS) + "…" : text}`);
+        if (text) emit(`Codex: ${noteText(text)}`);
       } else if (item.type === "todo_list") {
         announceTodo(item);
       } else if (item.type === "error") {
@@ -528,6 +530,9 @@ const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 
 // A host shows progress as one status line.
 const MAX_NOTE_CHARS = 400;
+const noteText = (text) => (text.length > MAX_NOTE_CHARS ? text.slice(0, MAX_NOTE_CHARS) + "…" : text);
+
+const mcpCallLabel = (item) => (item.server && item.tool ? `mcp: ${item.server}/${item.tool}` : "mcp tool call");
 
 // Codex 0.179 reports a page opened by reference as action `other`, and a find with no URL; the
 // page is the first result in both.
