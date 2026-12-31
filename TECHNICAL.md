@@ -114,7 +114,8 @@ A non-positive or malformed `_MS` value falls back to the default.
 | `src/server.js` | Starts the stdio MCP server, registers `delegate`, `cancel`, and `doctor`, defines their input schemas, sends progress notifications, and serializes each tool response as compact JSON text. |
 | `src/delegate.js` | Validates a delegation, acquires and releases an operation lease, performs review and model preflight checks, creates temporary result/schema files, runs Codex, normalizes the result, and parses plan-mode output. |
 | `src/command.js` | Defines modes and defaults, validates delegate input, and builds the `codex exec` argument vector and stdin prompt for initial, resumed, and review runs. |
-| `src/run-codex.js` | Spawns Codex, consumes its JSONL output, reports progress, collects thread, usage, tool-call and edit-tool metadata, reads the final-message file, and classifies the completed process result. |
+| `src/run-codex.js` | Spawns Codex, splits its output into JSONL lines, bounds the run, reads the final-message file, and classifies the completed process result. |
+| `src/turn-state.js` | Reads the JSONL events into the run's thread, usage, tool calls, edits, notices and errors, and reports progress. |
 | `src/proc.js` | Tests child-process liveness and stops a process tree within a bounded wait. |
 | `src/programs.js` | Finds programs on `PATH` or in `System32`, never in the current directory, and runs short ones for their output within a timeout. |
 | `src/shutdown.js` | Cancels every delegation, then exits, when the host goes away. |
