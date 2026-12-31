@@ -9,12 +9,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
-import {
-  OLDER_FAILED_COMMANDS,
-  RECENT_COMMANDS,
-  meaningfulStderr,
-  runCodexProcess,
-} from "../src/run-codex.js";
+import { meaningfulStderr, runCodexProcess } from "../src/run-codex.js";
+import { OLDER_FAILED_COMMANDS, RECENT_COMMANDS } from "../src/execution.js";
 
 function fakeChild({ lines = [], exitCode = 0, writeResult } = {}) {
   const child = new EventEmitter();

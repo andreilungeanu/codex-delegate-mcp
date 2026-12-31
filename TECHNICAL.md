@@ -116,6 +116,7 @@ A non-positive or malformed `_MS` value falls back to the default.
 | `src/command.js` | Defines modes and defaults, validates delegate input, and builds the `codex exec` argument vector and stdin prompt for initial, resumed, and review runs. |
 | `src/run-codex.js` | Spawns Codex, splits its output into JSONL lines, bounds the run, reads the final-message file, and classifies the completed process result. |
 | `src/turn-state.js` | Reads the JSONL events into the run's thread, usage, tool calls, edits, notices and errors, and reports progress. |
+| `src/execution.js` | Counts a run's tool calls by type and lists the commands worth showing: the newest, and older ones that failed. |
 | `src/proc.js` | Tests child-process liveness and stops a process tree within a bounded wait. |
 | `src/programs.js` | Finds programs on `PATH` or in `System32`, never in the current directory, and runs short ones for their output within a timeout. |
 | `src/shutdown.js` | Cancels every delegation, then exits, when the host goes away. |
