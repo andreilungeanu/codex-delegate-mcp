@@ -33,6 +33,7 @@ test("findCodexWorktree finds the checkout Codex bound to the thread, at the wor
     cwd: path.join(checkout, "sub"),
   });
   assert.deepEqual(await findCodexWorktree({ workspace: repo, threadId: "tid-owner" }), { root: checkout, cwd: checkout });
+  assert.deepEqual(await findCodexWorktree({ workspace: checkout, threadId: "tid-owner" }), { root: checkout, cwd: checkout });
 });
 
 test("findCodexWorktree finds a checkout git recorded with a relative path", async () => {

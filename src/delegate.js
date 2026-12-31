@@ -195,9 +195,10 @@ export async function executeDelegate(rawArgs, options = {}) {
 
   let worktree;
   let workspace = request.workspace;
-  // A resumed turn runs in the thread's checkout, whichever directory the call names.
   if ((request.worktree || request.resumeThreadId) && processResult.threadId) {
-    const found = await findCodexWorktree({ workspace: request.workspace, threadId: processResult.threadId });
+    // A resumed turn runs in the thread's own directory, whichever one the call names.
+    if (request.resumeThreadId) workspace = (await readThread(codex, processResult.threadId))?.cwd || workspace;
+    const found = await findCodexWorktree({ workspace, threadId: processResult.threadId });
     if (found) ({ root: worktree, cwd: workspace } = found);
     else if (request.worktree) warnings.push("Codex ran in a new worktree the bridge could not locate; `git worktree list` in the repository lists it.");
   }
@@ -264,6 +265,12 @@ async function assertKnownModel(model, { command, commandArgs, readCatalog, cata
   );
 }
 
+/** What Codex records of a thread, or null when it does not say. */
+async function readThread({ command, commandArgs = [] }, threadId) {
+  const answer = await askAppServer({ command, commandArgs, method: "thread/read", params: { threadId }, timeoutMs: THREAD_READ_MS });
+  return answer?.thread ?? null;
+}
+
 /**
  * Codex restores a thread's model and level only on a resume that names neither: one that names either runs
  * its config's value for the other. This fills in the thread's, and returns a warning when it cannot.
@@ -274,8 +281,7 @@ async function assertKnownModel(model, { command, commandArgs, readCatalog, cata
 async function keepThreadSettings(request, { command, commandArgs, models }) {
   const { resumeThreadId: threadId, model, reasoningEffort } = request;
   if (!threadId || Boolean(model) === Boolean(reasoningEffort)) return null;
-  const answer = await askAppServer({ command, commandArgs, method: "thread/read", params: { threadId }, timeoutMs: THREAD_READ_MS });
-  const thread = answer?.thread;
+  const thread = await readThread({ command, commandArgs }, threadId);
   if (!model) {
     if (thread?.model) request.model = thread.model;
     else return "Codex did not report the thread's model, so this resume runs the model in Codex's config. Name model to choose it.";

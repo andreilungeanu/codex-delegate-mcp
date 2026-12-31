@@ -1179,19 +1179,28 @@ test("a worktree run and its resumes report the checkout Codex made, with the wo
   assert.deepEqual(out.filesReportedByEditTools, ["a.js"]);
   assert.equal(z.object(delegateOutputShape).strict().safeParse(out).success, true);
 
-  // Codex runs a resumed turn in the thread's own checkout, whichever directory the call names.
-  const resume = async (threadId, workspace) => {
+  // Stands in for `codex app-server`, which names the directory the thread's last turn ran in.
+  const server = path.join(base, "codex.js");
+  await writeFile(server, `
+    require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const { id, method } = JSON.parse(line);
+      if (method === "initialize") console.log(JSON.stringify({ id, result: {} }));
+      if (method === "thread/read") console.log(JSON.stringify({ id, result: { thread: { cwd: process.argv[2] } } }));
+    });`);
+  const resume = async (threadId, workspace, ranIn) => {
     const options = delegateOptions(threadId);
     const run = options.runProcess;
+    options.resolve = () => ({ command: process.execPath, commandArgs: [server, ranIn], version: "0.180.0" });
     options.runProcess = async (opts) => ({ ...(await run(opts)), filesReportedByEditTools: [path.join(checkout, "pkg", "a.js")] });
     const { worktree, workspace: ran, filesReportedByEditTools, warnings } = await executeDelegate({ spec: "more", workspace, resumeThreadId: threadId }, options);
     return { worktree, workspace: ran, filesReportedByEditTools, warnings };
   };
   const inCheckout = { worktree: checkout, workspace: path.join(checkout, "pkg"), filesReportedByEditTools: ["a.js"], warnings: undefined };
-  assert.deepEqual(await resume("tid-wt", path.join(repo, "pkg")), inCheckout);
-  assert.deepEqual(await resume("tid-wt", path.join(checkout, "pkg")), inCheckout);
-  const other = await resume("tid-other", repo);
-  assert.deepEqual([other.worktree, other.workspace, other.warnings], [undefined, repo, undefined]);
+  for (const named of [repo, path.join(repo, "pkg"), checkout]) {
+    assert.deepEqual(await resume("tid-wt", named, path.join(checkout, "pkg")), inCheckout);
+  }
+  const plain = await resume("tid-other", repo, path.join(repo, "pkg"));
+  assert.deepEqual([plain.worktree, plain.workspace, plain.warnings], [undefined, path.join(repo, "pkg"), undefined]);
 
   await assert.rejects(
     executeDelegate({ spec: "edit", workspace: await mkdtemp(path.join(tmpdir(), "cdm-nogit-")), worktree: true }, delegateOptions("tid-x")),
