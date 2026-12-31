@@ -1,6 +1,5 @@
 import process from "node:process";
 import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { StringDecoder } from "node:string_decoder";
 import { readFile, unlink } from "node:fs/promises";
 import { DETACHED, stopChild, withDeadline } from "./proc.js";
@@ -104,8 +103,7 @@ export async function runCodexProcess({
   if (signal?.aborted) return cancelledBeforeSpawn();
   const child = spawnImpl(command, args, spawnOpts);
 
-  // An unhandled EPIPE or ERR_STREAM_DESTROYED on any pipe, or readline's re-emit of one, takes the
-  // whole server down.
+  // An unhandled EPIPE or ERR_STREAM_DESTROYED on any pipe takes the whole server down.
   child.stdout?.on("error", () => {});
   child.stderr?.on("error", () => {});
 
@@ -188,14 +186,23 @@ export async function runCodexProcess({
     emit(`still working — ${elapsed}s elapsed, last event ${quiet}s ago${running}`);
   };
 
-  const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  rl.on("error", () => {});
-  rl.on("line", (line) => {
+  const readLine = (line) => {
     if (handleLine(line)) noteEvent();
     else noteActivity();
+  };
+  // Split on LF alone: readline also breaks at U+2028 and U+2029, which Codex writes raw inside a string.
+  const stdoutDecoder = new StringDecoder("utf8");
+  let partialLine = "";
+  child.stdout.on("data", (chunk) => {
+    const lines = (partialLine + stdoutDecoder.write(chunk)).split("\n");
+    partialLine = lines.pop() ?? "";
+    lines.forEach(readLine);
+  });
+  child.stdout.on("end", () => {
+    if (partialLine) readLine(partialLine);
   });
 
-  const drained = new Promise((resolve) => rl.once("close", resolve));
+  const drained = new Promise((resolve) => child.stdout.once("close", resolve));
 
   child.stderr.on("data", (chunk) => {
     noteActivity();
@@ -233,7 +240,6 @@ export async function runCodexProcess({
     // Again: a spawn error rejects `exited` and lands here with every timer armed.
     clearTimers();
     if (signal) signal.removeEventListener("abort", onAbort);
-    rl.close();
     // Nothing reads these now, and something may still be writing to them.
     child.stdout.destroy();
     child.stderr.destroy();

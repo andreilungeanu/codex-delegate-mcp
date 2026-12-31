@@ -1377,7 +1377,6 @@ test("a child that dies mid-write does not take the server down with it", async 
   assert.equal(out.exitCode, 1);
 });
 
-// readline attaches no error listener to stdout, and re-emits an input error on its own interface.
 test("an error on stdout or stderr does not take the server down", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "cdm-pipe-err-"));
   const resultFile = path.join(dir, "last.txt");
@@ -1767,6 +1766,31 @@ test("execution counts each tool call once by type and lists a repeated command 
     toolCalls: { command_execution: 2, file_change: 1, mcp_tool_call: 1, web_search: 1 },
     commands: [{ command: "npm test", exitCode: 0, runs: 2 }],
   });
+});
+
+// Codex writes both separators raw inside a JSON string, where they are ordinary characters.
+test("an event holding a Unicode line separator is read whole", async () => {
+  const command = "echo a\u2028b\u2029c";
+  const { execution } = await runEvents(turn(ran("c1", command, 0)));
+  assert.deepEqual(execution, { toolCalls: { command_execution: 1 }, commands: [{ command: "echo a b c", exitCode: 0 }] });
+});
+
+// Written in two parts, with no newline at the end.
+test("an event split inside a character is joined, and the last line needs no newline", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "cdm-split-"));
+  const resultFile = path.join(dir, "last.txt");
+  const script = path.join(dir, "codex.js");
+  await writeFile(
+    script,
+    `const bytes = Buffer.from(${JSON.stringify(turn(ran("c1", "echo é", 0)).map((e) => JSON.stringify(e)).join("\r\n"))});
+     const cut = bytes.lastIndexOf(0xc3) + 1;
+     require("node:fs").writeFileSync(${JSON.stringify(resultFile)}, "done");
+     process.stdout.write(bytes.subarray(0, cut), () => setTimeout(() => process.stdout.write(bytes.subarray(cut)), 100));`,
+    "utf8"
+  );
+  const out = await runCodexProcess({ command: process.execPath, args: [script], cwd: dir, resultFile, heartbeatMs: 0, timeoutMs: 15_000 });
+  assert.equal(out.status, "completed", JSON.stringify(out));
+  assert.deepEqual(out.execution?.commands, [{ command: "echo é", exitCode: 0 }]);
 });
 
 test("execution leaves out the exec wrapper, results, hook prompts and subagent activity Codex reports as items", async () => {
