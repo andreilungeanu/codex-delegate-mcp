@@ -1745,6 +1745,29 @@ const ran = (id, command, exitCode) => [
 ];
 const turn = (items) => [{ type: "turn.started" }, ...items, { type: "turn.completed", usage: {} }];
 
+test("a run of several turns keeps the commands, edits and failed calls of the earlier ones", async () => {
+  const edit = (id, file, status) => ({ id, type: "file_change", changes: [{ path: file, kind: "update" }], status });
+  const out = await runEvents([
+    ...turn([
+      ...ran("c1", "bash -lc 'npm test'", 1),
+      completed(edit("e1", "landed.js", "completed")),
+      started(edit("e2", "unfinished.js", "in_progress")),
+    ]),
+    ...turn(ran("c2", "bash -lc ls", 0)),
+    { type: "turn.started" },
+    // Failed calls are reported only on a run that broke.
+    { type: "turn.failed", error: { message: "usage limit reached" } },
+  ]);
+  assert.equal(out.status, "failed");
+  assert.deepEqual(out.execution, {
+    toolCalls: { command_execution: 2, file_change: 2 },
+    commands: [{ command: "npm test", exitCode: 1 }, { command: "ls", exitCode: 0 }],
+  });
+  assert.deepEqual(out.filesReportedByEditTools, ["landed.js"]);
+  assert.deepEqual(out.unlandedEdits, ["unfinished.js"]);
+  assert.ok(out.warnings.some((w) => w.startsWith("1 Codex tool call(s)") && w.includes("npm test")), out.warnings.join("\n"));
+});
+
 test("execution counts each tool call once by type and lists a repeated command once, at its last run", async () => {
   const edit = { id: "e1", type: "file_change", changes: [{ path: "a.js", kind: "update" }], status: "in_progress" };
   const mcp = { id: "m1", type: "mcp_tool_call", server: "docs", tool: "search", arguments: {}, status: "in_progress" };
