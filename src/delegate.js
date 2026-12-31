@@ -8,9 +8,8 @@ import {
   validateDelegateInput,
   PLAN_SCHEMA,
   planSchema,
-  DEFAULT_MODEL,
 } from "./command.js";
-import { readModelCatalog, catalogSlugs, defaultEffort, listedSlugs, modelEfforts } from "./model-catalog.js";
+import { assertKnownModel, effortWarning, modelEfforts, readModelCatalog } from "./model-options.js";
 import { resolveCodex } from "./resolve-codex.js";
 import { askAppServer } from "./app-server.js";
 import {
@@ -25,10 +24,6 @@ import { preflightReviewTarget, isGitRepo } from "./git-preflight.js";
 import { findCodexWorktree } from "./worktree.js";
 import { customProvider } from "./codex-config.js";
 import { codedError } from "./errors.js";
-
-// Under the ~2.5s an unknown model costs at the API. Not lower: a session's first call usually
-// refetches the catalog, and that is when an unusual model name is most likely.
-const MODEL_CHECK_MS = 1000;
 
 // `thread/read` answers in about 160 ms (measured); a Codex that hangs costs the resume no more than this.
 const THREAD_READ_MS = 5000;
@@ -248,25 +243,6 @@ export function envMs(raw, fallback) {
   return Number.isFinite(value) && value > 0 ? Math.min(value, 2 ** 31 - 1) : fallback;
 }
 
-/** Returns the catalog it trusted, for the reasoning-level check without a second process. */
-async function assertKnownModel(model, { command, commandArgs, readCatalog, catalog }) {
-  // Not worth a process: `doctor deep` reports the default going missing.
-  if (model === DEFAULT_MODEL || catalogSlugs(catalog).includes(model)) return catalog;
-  // A typo or a model newer than the server, which only the CLI can tell apart.
-  const models = await readCatalog({ command, commandArgs, timeoutMs: MODEL_CHECK_MS });
-  const slugs = catalogSlugs(models);
-  // Hidden models pass: `visibility` decides what a caller is offered, not what the API serves.
-  if (slugs.length === 0 || slugs.includes(model)) return models;
-  const offered = listedSlugs(models);
-  // Advertised slugs only, even when there are none, so the message never names a hidden model.
-  throw codedError(
-    "invalid_model",
-    offered.length
-      ? `Unknown model ${JSON.stringify(model)}. This Codex CLI offers: ${offered.join(", ")}.`
-      : `Unknown model ${JSON.stringify(model)}.`
-  );
-}
-
 /** What Codex records of a thread, or null when it does not say. */
 async function readThread({ command, commandArgs = [] }, threadId) {
   const answer = await askAppServer({ command, commandArgs, method: "thread/read", params: { threadId }, timeoutMs: THREAD_READ_MS });
@@ -298,20 +274,4 @@ async function keepThreadSettings(request, { command, commandArgs, models }) {
   }
   request.reasoningEffort = thread.reasoningEffort;
   return null;
-}
-
-/**
- * An unlisted level is warned on, never refused: Codex 0.180.0 runs `none` on luna though its entry does not
- * list it, and runs `ultra` there at the model's default level (measured).
- *
- * @param {{ model?: string, reasoningEffort?: string }} request
- * @param {any[] | null | undefined} models
- */
-function effortWarning({ model, reasoningEffort }, models) {
-  // A resume that names no model runs the thread's, which only the rollout knows.
-  if (!reasoningEffort || !model) return null;
-  const levels = modelEfforts(models, model);
-  if (!levels || levels.includes(reasoningEffort)) return null;
-  const fallback = defaultEffort(models, model);
-  return `reasoningEffort ${reasoningEffort} is not advertised for ${model} (${levels.join(", ")}). Forwarded as given; Codex may run the model's default level${fallback ? ` (${fallback})` : ""} instead, or reject it.`;
 }

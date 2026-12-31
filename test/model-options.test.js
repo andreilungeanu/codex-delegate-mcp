@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readModelCatalog, catalogSlugs, listedSlugs, modelEfforts, listedEfforts } from "../src/model-catalog.js";
+import { readModelCatalog, catalogSlugs, listedSlugs, modelEfforts, listedEfforts } from "../src/model-options.js";
 
 const CATALOG = JSON.stringify({
   models: [

@@ -113,7 +113,7 @@ A non-positive or malformed `_MS` value falls back to the default.
 |---|---|
 | `src/server.js` | Starts the stdio MCP server, registers `delegate`, `cancel`, and `doctor`, defines their input schemas, sends progress notifications, and serializes each tool response as compact JSON text. |
 | `src/delegate.js` | Validates a delegation, acquires and releases an operation lease, performs review and model preflight checks, creates temporary result/schema files, runs Codex, normalizes the result, and parses plan-mode output. |
-| `src/command.js` | Defines modes and defaults, validates delegate input, and builds the `codex exec` argument vector and stdin prompt for initial, resumed, and review runs. |
+| `src/command.js` | Defines modes, validates delegate input, and builds the `codex exec` argument vector and stdin prompt for initial, resumed, and review runs. |
 | `src/run-codex.js` | Spawns Codex, splits its output into JSONL lines, bounds the run, reads the final-message file, and classifies the completed process result. |
 | `src/turn-state.js` | Reads the JSONL events into the run's thread, usage, tool calls, edits, notices and errors, and reports progress. |
 | `src/execution.js` | Counts a run's tool calls by type and lists the commands worth showing: the newest, and older ones that failed. |
@@ -127,7 +127,7 @@ A non-positive or malformed `_MS` value falls back to the default.
 | `src/app-server.js` | Sends one request to `codex app-server` and returns its answer, or null. |
 | `src/account.js` | Reads the account's plan and usage windows from `codex app-server` (`account/rateLimits/read`) for `doctor deep`, and warns at 80% of a window or a reached limit. |
 | `src/codex-config.js` | Locates `CODEX_HOME` and reads the provider and model the user's `config.toml` selects. |
-| `src/model-catalog.js` | Reads the Codex model catalog (`codex debug models`) for the model field's description at startup, the model preflight, and the doctor drift checks. |
+| `src/model-options.js` | Holds the default model and level, reads the Codex model catalog (`codex debug models`) for the field descriptions at startup and the doctor drift checks, and checks a call's model and level against it. |
 | `src/git-preflight.js` | Checks that a review workspace is a Git repository and validates applicable review targets before Codex is spawned. |
 | `src/worktree.js` | Finds the checkout `codex exec --worktree` made for a thread, from the owner record Codex keeps in the repository's worktree metadata. |
 | `src/errors.js` | Builds the errors a caller tells apart by `code`. |

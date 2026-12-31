@@ -3,19 +3,11 @@ import path from "node:path";
 import { statSync } from "node:fs";
 import { z } from "zod";
 import { codedError } from "./errors.js";
+import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "./model-options.js";
 import { parseVersion, compareSemver } from "./resolve-codex.js";
 
 /** @type {readonly [string, ...string[]]} */
 export const MODES = Object.freeze(["agent", "plan", "ask", "review"]);
-
-/** Default worker — orchestrator overrides only when the user asks. */
-export const DEFAULT_MODEL = "gpt-6-luna";
-
-/**
- * Default reasoning effort — quality over speed unless the user asks otherwise.
- * `doctor deep` warns if the default model's entry stops listing it.
- */
-export const DEFAULT_REASONING_EFFORT = "xhigh";
 
 /**
  * Headroom under the 32,767-char Windows CreateProcess limit. Review on Windows only: every other mode

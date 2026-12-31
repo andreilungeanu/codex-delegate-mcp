@@ -8,7 +8,7 @@ import process from "node:process";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { runDoctor, readLatestCodexVersion, probeSandbox } from "../src/doctor.js";
-import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/command.js";
+import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/model-options.js";
 import { VERSION } from "../src/version.js";
 import { codexHome } from "./fixtures/codex-home.mjs";
 

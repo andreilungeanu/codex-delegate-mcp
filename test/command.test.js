@@ -8,9 +8,8 @@ import {
   validateDelegateInput,
   PLAN_SCHEMA,
   MODES,
-  DEFAULT_MODEL,
-  DEFAULT_REASONING_EFFORT,
 } from "../src/command.js";
+import { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } from "../src/model-options.js";
 
 const WORKSPACE_REVIEWED = [
   "--sandbox", "workspace-write", "-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"',
