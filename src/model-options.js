@@ -62,7 +62,7 @@ export function modelEfforts(models, slug) {
 }
 
 /** The level Codex runs a model at when none is named, or null. */
-export function defaultEffort(models, slug) {
+function defaultEffort(models, slug) {
   const level = (models || []).find((model) => model?.slug === slug)?.default_reasoning_level;
   return typeof level === "string" && level.trim() ? level : null;
 }
