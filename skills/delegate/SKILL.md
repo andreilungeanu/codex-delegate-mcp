@@ -44,7 +44,8 @@ Silence mid-turn is normal while Codex runs a command or reasons.
 
 ## After the run
 
-1. `result` counts only when `status` is `completed`. Read `warnings` when present.
+1. `result` counts only when `status` is `completed`; on a failed `plan` it can hold text that did
+   not parse as a plan. Read `warnings` when present.
 2. Read `git status` and the git diff after every run, whatever the mode, inside `worktree` when
    the result names one, and run the tests yourself when files changed. `filesReportedByEditTools`
    misses files written by shell commands.
