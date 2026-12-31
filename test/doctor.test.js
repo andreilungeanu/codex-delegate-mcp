@@ -439,7 +439,7 @@ test("doctor deep warns when the default model stops listing the default level",
       `The default reasoning level ${DEFAULT_REASONING_EFFORT} is not among the levels the catalog lists for ${DEFAULT_MODEL} (low, high)`
     )
   );
-  assert.match(out.warnings[0], /is forwarded with a warning, and Codex may run the model's default level instead, or reject it/);
+  assert.match(out.warnings[0], /is forwarded with a warning, and Codex may run the model's default level instead, or reject it\. Name a level on each call, or update codex-delegate-mcp\.$/);
 });
 
 test("doctor treats malformed default reasoning lists as unknown", async () => {
@@ -539,7 +539,10 @@ test("a retiring default is named as the default", async () => {
   );
 
   assert.equal(out.warnings.length, 1);
-  assert.ok(out.warnings[0].includes(`The default model ${DEFAULT_MODEL} retires on 2027-01-01T00:00:00Z`));
+  assert.equal(
+    out.warnings[0],
+    `The default model ${DEFAULT_MODEL} retires on 2027-01-01T00:00:00Z. Before then, update codex-delegate-mcp or name a model on each call.`
+  );
 });
 
 test("a retired default is reported once, by the message that says what it costs", async () => {
@@ -558,7 +561,7 @@ test("a retired default is reported once, by the message that says what it costs
   assert.equal(out.warnings.length, 1);
   assert.ok(out.warnings[0].includes(`The default model ${DEFAULT_MODEL} is not in the catalog`));
   // The catalog omits models the API still serves, so its silence is not a refusal.
-  assert.match(out.warnings[0], /the API may refuse it/);
+  assert.match(out.warnings[0], /the API may refuse it\. Name a model on each call, or update codex-delegate-mcp\.$/);
 });
 
 /** A local release channel answering every request with `handler`; resolves to its URL. */

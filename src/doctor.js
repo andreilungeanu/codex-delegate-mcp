@@ -378,7 +378,7 @@ async function probeModelCatalog(agent, execFileImpl, warnings) {
   const defaultEntry = all.find((model) => model?.slug === DEFAULT_MODEL);
   if (!defaultEntry) {
     warnings.push(
-      `The default model ${DEFAULT_MODEL} is not in the catalog this CLI prints. Every new thread that does not name its own model asks for it, and the API may refuse it. DEFAULT_MODEL in src/command.js is where it goes.`
+      `The default model ${DEFAULT_MODEL} is not in the catalog this CLI prints. Every new thread that does not name its own model asks for it, and the API may refuse it. Name a model on each call, or update codex-delegate-mcp.`
     );
   }
 
@@ -389,7 +389,7 @@ async function probeModelCatalog(agent, execFileImpl, warnings) {
       ? `; the catalog names ${defaultEntry.upgrade.model} as its replacement`
       : "";
     warnings.push(
-      `The default model ${DEFAULT_MODEL} retires on ${retiresAt}${replacement}. DEFAULT_MODEL in src/command.js is where it changes.`
+      `The default model ${DEFAULT_MODEL} retires on ${retiresAt}${replacement}. Before then, update codex-delegate-mcp or name a model on each call.`
     );
   }
 
@@ -398,7 +398,7 @@ async function probeModelCatalog(agent, execFileImpl, warnings) {
   const defaultEfforts = effortsOf(defaultEntry);
   if (defaultEfforts && !defaultEfforts.includes(DEFAULT_REASONING_EFFORT)) {
     warnings.push(
-      `The default reasoning level ${DEFAULT_REASONING_EFFORT} is not among the levels the catalog lists for ${DEFAULT_MODEL} (${defaultEfforts.join(", ")}). A delegation that uses both defaults is forwarded with a warning, and Codex may run the model's default level instead, or reject it. DEFAULT_REASONING_EFFORT in src/command.js is where it changes.`
+      `The default reasoning level ${DEFAULT_REASONING_EFFORT} is not among the levels the catalog lists for ${DEFAULT_MODEL} (${defaultEfforts.join(", ")}). A delegation that uses both defaults is forwarded with a warning, and Codex may run the model's default level instead, or reject it. Name a level on each call, or update codex-delegate-mcp.`
     );
   }
 
