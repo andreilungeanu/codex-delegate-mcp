@@ -199,6 +199,10 @@ export async function executeDelegate(rawArgs, options = {}) {
   }
 
   const files = normalizeEditToolFiles(processResult.filesReportedByEditTools || [], workspace);
+  const failedEdits = normalizeEditToolFiles(processResult.failedEdits || [], workspace);
+  if (failedEdits.length) {
+    warnings.push(`Codex's edits to these files failed or were refused, and can be partly made; check the diff: ${failedEdits.join(", ")}`);
+  }
   // Omit empty optional fields: a field present on every call stops being read.
   return {
     result,

@@ -1083,6 +1083,30 @@ for (const [name, items, execution] of [
   });
 }
 
+test("an edit that failed or was refused is a warning, not a reported file, unless a later one succeeded", async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), "cdm-edits-"));
+  const outside = path.join(tmpdir(), "refused.txt");
+  // Codex 0.180.0 reports a refusal as failed too, and one file that cannot be written fails its whole patch.
+  const edit = (id, status, ...files) => ({ id, type: "file_change", status, changes: files.map((f) => ({ path: path.resolve(workspace, f), kind: "update" })) });
+  const out = await executeDelegate(
+    { spec: "x", workspace },
+    {
+      ...delegateOptions("t"),
+      resolve: await itemsCodex([
+        edit("e1", "failed", "retried.js"),
+        edit("e2", "completed", "retried.js", "fine.js"),
+        edit("e3", "failed", "written.js", "locked.js"),
+        edit("e4", "failed", outside),
+      ]),
+      runProcess: (opts) => runCodexProcess({ ...opts, heartbeatMs: 0, drainMs: 60 }),
+    }
+  );
+  assert.equal(out.status, "completed", JSON.stringify(out));
+  assert.deepEqual(out.filesReportedByEditTools, ["retried.js", "fine.js"]);
+  assert.equal(out.warnings?.length, 1, JSON.stringify(out.warnings));
+  assert.ok(out.warnings[0].endsWith(`: written.js, locked.js, ${outside}`), out.warnings[0]);
+});
+
 test("a worktree run reports the checkout Codex made, with the workspace and edited files inside it", async () => {
   const { execFileSync } = await import("node:child_process");
   const { mkdir, realpath } = await import("node:fs/promises");
