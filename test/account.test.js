@@ -155,6 +155,7 @@ test("doctor deep files the plan under auth and the windows under usage", async 
       ? { stdout: "Logged in using ChatGPT", stderr: "" }
       : { stdout: "--json --output-last-message", stderr: "" }),
     readUsage: async () => rateLimits({ primary: 91 }),
+    readLatest: async () => null,
   });
 
   assert.deepEqual(out.auth, { status: "ok", method: "chatgpt", plan: "plus" });
@@ -169,6 +170,7 @@ test("doctor deep files the plan under auth and the windows under usage", async 
     resolve: () => ({ command: "/bin/codex", source: "standalone", version: "0.171.0" }),
     execFileImpl: async () => ({ stdout: "Logged in using ChatGPT --json --output-last-message", stderr: "" }),
     readUsage: async () => null,
+    readLatest: async () => null,
   });
   assert.deepEqual(unreadable.usage, { ran: false, reason: "unreadable" });
   assert.equal("plan" in unreadable.auth, false);
