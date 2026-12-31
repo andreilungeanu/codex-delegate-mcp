@@ -203,9 +203,9 @@ export async function executeDelegate(rawArgs, options = {}) {
   }
 
   const files = normalizeEditToolFiles(processResult.filesReportedByEditTools || [], workspace);
-  const failedEdits = normalizeEditToolFiles(processResult.failedEdits || [], workspace);
-  if (failedEdits.length) {
-    warnings.push(`Codex's edits to these files failed or were refused, and can be partly made; check the diff: ${failedEdits.join(", ")}`);
+  const unlandedEdits = normalizeEditToolFiles(processResult.unlandedEdits || [], workspace);
+  if (unlandedEdits.length) {
+    warnings.push(`Codex's edits to these files failed, were refused or did not finish, and can be partly made; check the diff: ${unlandedEdits.join(", ")}`);
   }
   // Omit empty optional fields: a field present on every call stops being read.
   return {

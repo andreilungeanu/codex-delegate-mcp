@@ -287,7 +287,8 @@ export async function runCodexProcess({
     usage: events.usage,
     result,
     warnings,
-    ...editedFiles(events.edits),
+    filesReportedByEditTools: [...events.editedPaths],
+    unlandedEdits: [...events.unlandedPaths],
     execution: executionSummary(events.toolCalls),
   };
 }
@@ -309,9 +310,10 @@ function createEventReducer({ emit, onThreadId }) {
     usage: null,
     nonSuccessfulItems: [],
     notices: [],
+    editedPaths: new Set(),
+    unlandedPaths: new Set(),
     lastCommand: null,
     // One record per item id, in first-seen order.
-    edits: new Map(),
     toolCalls: new Map(),
   };
 
@@ -336,11 +338,15 @@ function createEventReducer({ emit, onThreadId }) {
     state.toolCalls.set(item.id ?? Symbol(), { type: item.type, command, exitCode, status });
   };
 
-  // Paths from both announcements: either one alone may carry the full list.
-  const recordEdit = (item, failed) => {
-    const id = item.id ?? Symbol();
-    const paths = [...(state.edits.get(id)?.paths ?? []), ...pathsFromFileChangeItem(item)];
-    state.edits.set(id, { paths, failed });
+  // Codex names every file of an edit when it starts and again when it ends. One that failed or never ended
+  // can still have changed some of them: Codex writes file by file and reports one status for all.
+  const recordEdit = (item, landed) => {
+    for (const p of pathsFromFileChangeItem(item)) {
+      if (landed) {
+        state.editedPaths.add(p);
+        state.unlandedPaths.delete(p);
+      } else state.unlandedPaths.add(p);
+    }
   };
 
   /** Whether the line was a JSONL event, whatever it said. @returns {boolean} */
@@ -407,7 +413,7 @@ function createEventReducer({ emit, onThreadId }) {
           state.lastCommand = null;
         }
       } else if (item.type === "file_change") {
-        recordEdit(item, !started && UNSUCCESSFUL.has(item.status));
+        recordEdit(item, !started && !UNSUCCESSFUL.has(item.status));
         if (started) {
           const n = Array.isArray(item.changes) ? item.changes.length : 0;
           emit(n ? `editing ${n} file(s)` : "editing files");
@@ -575,27 +581,6 @@ const isToolCall = (item) =>
   typeof item.type === "string" && !NOT_TOOL_CALLS.has(item.type) && !(item.type === "tool_call" && item.tool === "exec");
 
 const UNSUCCESSFUL = new Set(["failed", "declined", "interrupted"]);
-
-/**
- * A failed edit can still have changed some of its files: Codex writes a patch file by file and reports one
- * status for all of them. A path leaves `failedEdits` once a later edit of it succeeds.
- *
- * @param {Map<unknown, { paths: string[], failed: boolean }>} edits
- */
-function editedFiles(edits) {
-  const reported = new Set();
-  const failedEdits = new Set();
-  for (const { paths, failed } of edits.values()) {
-    for (const p of paths) {
-      if (failed) failedEdits.add(p);
-      else {
-        reported.add(p);
-        failedEdits.delete(p);
-      }
-    }
-  }
-  return { filesReportedByEditTools: [...reported], failedEdits: [...failedEdits] };
-}
 
 // The newest commands, where a test run usually lands, plus older ones that failed.
 export const RECENT_COMMANDS = 8;

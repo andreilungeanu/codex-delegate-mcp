@@ -1127,6 +1127,29 @@ test("an edit that failed or was refused is a warning, not a reported file, unle
   assert.ok(out.warnings[0].endsWith(`: written.js, locked.js, ${outside}`), out.warnings[0]);
 });
 
+test("an edit that started and never finished is a warning, whether or not an earlier one failed", async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), "cdm-unfinished-"));
+  const script = path.join(workspace, "codex.js");
+  const event = (type, id, status, file) => ({ type, item: { id, type: "file_change", status, changes: [{ path: path.join(workspace, file), kind: "update" }] } });
+  const events = [
+    { type: "thread.started", thread_id: "t" },
+    { type: "turn.started" },
+    event("item.started", "e1", "in_progress", "whole.js"),
+    event("item.completed", "e1", "completed", "whole.js"),
+    event("item.completed", "e2", "failed", "retried.js"),
+    event("item.started", "e3", "in_progress", "retried.js"),
+    event("item.started", "e4", "in_progress", "new.js"),
+  ];
+  await writeFile(script, `for (const e of ${JSON.stringify(events)}) console.log(JSON.stringify(e)); process.exitCode = 3;`);
+  const out = await executeDelegate(
+    { spec: "x", workspace },
+    { ...delegateOptions("t"), resolve: () => ({ command: process.execPath, commandArgs: [script], version: "0.180.0" }), runProcess: (opts) => runCodexProcess({ ...opts, heartbeatMs: 0 }) }
+  );
+  assert.equal(out.reason, "exit-nonzero", JSON.stringify(out));
+  assert.deepEqual(out.filesReportedByEditTools, ["whole.js"]);
+  assert.ok(out.warnings.some((w) => w.endsWith(": retried.js, new.js")), JSON.stringify(out.warnings));
+});
+
 test("a worktree run and its resumes report the checkout Codex made, with the workspace and edited files inside it", async () => {
   const { execFileSync } = await import("node:child_process");
   const { mkdir, realpath } = await import("node:fs/promises");
