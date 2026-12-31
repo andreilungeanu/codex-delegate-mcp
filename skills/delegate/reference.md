@@ -22,7 +22,7 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 | `plan` | `plan` mode, valid plan | The structured plan. |
 | `exitCode` | not `completed`, code observed | Process exit code; absent after a signal. |
 | `workspace` | always | The directory Codex ran in: inside `worktree` when there is one. A worktree the bridge could not locate leaves the requested directory here, with a warning. |
-| `worktree` | `worktree: true`, once located | The checkout Codex made, in `~/.codex/worktrees` unless `desktop.git-worktree-root` in its config names another root. Review and merge from there; `git worktree remove` it when done. |
+| `worktree` | `worktree: true` or a resume of such a thread, once located | The checkout Codex made, in `~/.codex/worktrees` unless `desktop.git-worktree-root` in its config names another root. Review and merge from there; `git worktree remove` it when done. |
 | `cliVersion` | version known | |
 
 | `reason` | Next step |
@@ -37,7 +37,7 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 ## Resume
 
 On CLI 0.172.0 and later a resumed turn runs in the directory the thread started in, whatever
-`workspace` names; `filesReportedByEditTools` stays relative to the `workspace` passed. A resume
+`workspace` names; `filesReportedByEditTools` is relative to the result's `workspace`. A resume
 that omits `model` or `reasoningEffort` keeps the thread's on CLI 0.178.0 and later, and runs
 Codex's own default on earlier CLIs. Naming one keeps the thread's other one; a warning says when it
 could not be kept. A thread keeps the speed it started with: `fast` applies to new

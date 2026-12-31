@@ -1107,7 +1107,7 @@ test("an edit that failed or was refused is a warning, not a reported file, unle
   assert.ok(out.warnings[0].endsWith(`: written.js, locked.js, ${outside}`), out.warnings[0]);
 });
 
-test("a worktree run reports the checkout Codex made, with the workspace and edited files inside it", async () => {
+test("a worktree run and its resumes report the checkout Codex made, with the workspace and edited files inside it", async () => {
   const { execFileSync } = await import("node:child_process");
   const { mkdir, realpath } = await import("node:fs/promises");
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }).trim();
@@ -1135,6 +1135,20 @@ test("a worktree run reports the checkout Codex made, with the workspace and edi
   assert.equal(out.workspace, path.join(checkout, "pkg"));
   assert.deepEqual(out.filesReportedByEditTools, ["a.js"]);
   assert.equal(z.object(delegateOutputShape).strict().safeParse(out).success, true);
+
+  // Codex runs a resumed turn in the thread's own checkout, whichever directory the call names.
+  const resume = async (threadId, workspace) => {
+    const options = delegateOptions(threadId);
+    const run = options.runProcess;
+    options.runProcess = async (opts) => ({ ...(await run(opts)), filesReportedByEditTools: [path.join(checkout, "pkg", "a.js")] });
+    const { worktree, workspace: ran, filesReportedByEditTools, warnings } = await executeDelegate({ spec: "more", workspace, resumeThreadId: threadId }, options);
+    return { worktree, workspace: ran, filesReportedByEditTools, warnings };
+  };
+  const inCheckout = { worktree: checkout, workspace: path.join(checkout, "pkg"), filesReportedByEditTools: ["a.js"], warnings: undefined };
+  assert.deepEqual(await resume("tid-wt", path.join(repo, "pkg")), inCheckout);
+  assert.deepEqual(await resume("tid-wt", path.join(checkout, "pkg")), inCheckout);
+  const other = await resume("tid-other", repo);
+  assert.deepEqual([other.worktree, other.workspace, other.warnings], [undefined, repo, undefined]);
 
   await assert.rejects(
     executeDelegate({ spec: "edit", workspace: await mkdtemp(path.join(tmpdir(), "cdm-nogit-")), worktree: true }, delegateOptions("tid-x")),

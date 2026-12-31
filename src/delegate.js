@@ -192,10 +192,11 @@ export async function executeDelegate(rawArgs, options = {}) {
 
   let worktree;
   let workspace = request.workspace;
-  if (request.worktree && processResult.threadId) {
+  // A resumed turn runs in the thread's checkout, whichever directory the call names.
+  if ((request.worktree || request.resumeThreadId) && processResult.threadId) {
     const found = await findCodexWorktree({ workspace: request.workspace, threadId: processResult.threadId });
     if (found) ({ root: worktree, cwd: workspace } = found);
-    else warnings.push("Codex ran in a new worktree the bridge could not locate; `git worktree list` in the repository lists it.");
+    else if (request.worktree) warnings.push("Codex ran in a new worktree the bridge could not locate; `git worktree list` in the repository lists it.");
   }
 
   const files = normalizeEditToolFiles(processResult.filesReportedByEditTools || [], workspace);
