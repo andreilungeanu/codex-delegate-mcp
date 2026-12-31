@@ -194,9 +194,12 @@ export async function runCodexProcess({
   const stdoutDecoder = new StringDecoder("utf8");
   let partialLine = "";
   child.stdout.on("data", (chunk) => {
-    const lines = (partialLine + stdoutDecoder.write(chunk)).split("\n");
-    partialLine = lines.pop() ?? "";
-    lines.forEach(readLine);
+    const [rest, ...lines] = stdoutDecoder.write(chunk).split("\n");
+    partialLine += rest;
+    for (const next of lines) {
+      readLine(partialLine);
+      partialLine = next;
+    }
   });
   child.stdout.on("end", () => {
     if (partialLine) readLine(partialLine);
