@@ -29,6 +29,7 @@ const CATALOG = [
   ].map(([slug, efforts]) => ({
     slug,
     visibility: "list",
+    default_reasoning_level: "medium",
     supported_reasoning_levels: efforts.map((effort) => ({ effort })),
   })),
   { slug: "codex-auto-review", visibility: "hide", supported_reasoning_levels: TO_MAX.map((effort) => ({ effort })) },
@@ -999,12 +1000,10 @@ test("an unlisted level is forwarded, with a warning naming the advertised level
     }
   );
 
-  // Ultra on a luna model is lowered to max; none was accepted by luna and sol on CLI
-  // 0.156.1 though no entry listed it. The catalog is not the whole truth, so it only warns.
   assert.equal(out.status, "completed");
   assert.ok(args.includes('model_reasoning_effort="ultra"'), "the level is sent as asked");
   assert.deepEqual(out.warnings, [
-    "reasoningEffort ultra is not advertised for gpt-6-luna (low, medium, high, xhigh, max). Forwarded as given; Codex may normalize or reject it.",
+    "reasoningEffort ultra is not advertised for gpt-6-luna (low, medium, high, xhigh, max). Forwarded as given; Codex may run the model's default level (medium) instead, or reject it.",
   ]);
 });
 
@@ -1047,7 +1046,7 @@ test("a model read again is checked against the levels that read returned", asyn
   );
 
   assert.equal(out.status, "completed");
-  assert.match(out.warnings?.[0] ?? "", /not advertised for gpt-9-shipped-after-startup \(low, persistent\)/);
+  assert.match(out.warnings?.[0] ?? "", /not advertised for gpt-9-shipped-after-startup \(low, persistent\)\. .* default level instead/);
 });
 
 /** A real Codex stand-in that prints `items` as completed JSONL items in one turn, then completes. */

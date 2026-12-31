@@ -10,7 +10,7 @@ import {
   planSchema,
   DEFAULT_MODEL,
 } from "./command.js";
-import { readModelCatalog, catalogSlugs, listedSlugs, modelEfforts } from "./model-catalog.js";
+import { readModelCatalog, catalogSlugs, defaultEffort, listedSlugs, modelEfforts } from "./model-catalog.js";
 import { resolveCodex } from "./resolve-codex.js";
 import { askAppServer } from "./app-server.js";
 import {
@@ -291,8 +291,8 @@ async function keepThreadSettings(request, { command, commandArgs, models }) {
 }
 
 /**
- * An unlisted level is warned on, never refused: Codex has accepted `none` on luna and sol though their
- * entries did not list it, and lowers `ultra` on a luna model to `max`.
+ * An unlisted level is warned on, never refused: Codex 0.180.0 runs `none` on luna though its entry does not
+ * list it, and runs `ultra` there at the model's default level (measured).
  *
  * @param {{ model?: string, reasoningEffort?: string }} request
  * @param {any[] | null | undefined} models
@@ -302,5 +302,6 @@ function effortWarning({ model, reasoningEffort }, models) {
   if (!reasoningEffort || !model) return null;
   const levels = modelEfforts(models, model);
   if (!levels || levels.includes(reasoningEffort)) return null;
-  return `reasoningEffort ${reasoningEffort} is not advertised for ${model} (${levels.join(", ")}). Forwarded as given; Codex may normalize or reject it.`;
+  const fallback = defaultEffort(models, model);
+  return `reasoningEffort ${reasoningEffort} is not advertised for ${model} (${levels.join(", ")}). Forwarded as given; Codex may run the model's default level${fallback ? ` (${fallback})` : ""} instead, or reject it.`;
 }

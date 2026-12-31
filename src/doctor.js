@@ -398,7 +398,7 @@ async function probeModelCatalog(agent, execFileImpl, warnings) {
   const defaultEfforts = effortsOf(defaultEntry);
   if (defaultEfforts && !defaultEfforts.includes(DEFAULT_REASONING_EFFORT)) {
     warnings.push(
-      `The default reasoning level ${DEFAULT_REASONING_EFFORT} is not among the levels the catalog lists for ${DEFAULT_MODEL} (${defaultEfforts.join(", ")}). A delegation that uses both defaults is forwarded with a warning, and Codex may normalize or reject it. DEFAULT_REASONING_EFFORT in src/command.js is where it changes.`
+      `The default reasoning level ${DEFAULT_REASONING_EFFORT} is not among the levels the catalog lists for ${DEFAULT_MODEL} (${defaultEfforts.join(", ")}). A delegation that uses both defaults is forwarded with a warning, and Codex may run the model's default level instead, or reject it. DEFAULT_REASONING_EFFORT in src/command.js is where it changes.`
     );
   }
 

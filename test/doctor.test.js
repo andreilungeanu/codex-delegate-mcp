@@ -439,7 +439,7 @@ test("doctor deep warns when the default model stops listing the default level",
       `The default reasoning level ${DEFAULT_REASONING_EFFORT} is not among the levels the catalog lists for ${DEFAULT_MODEL} (low, high)`
     )
   );
-  assert.match(out.warnings[0], /is forwarded with a warning, and Codex may normalize or reject it/);
+  assert.match(out.warnings[0], /is forwarded with a warning, and Codex may run the model's default level instead, or reject it/);
 });
 
 test("doctor treats malformed default reasoning lists as unknown", async () => {

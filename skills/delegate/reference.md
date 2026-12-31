@@ -59,7 +59,8 @@ The `model` and `reasoningEffort` fields list what the installed CLI advertised 
 than `openai` in Codex's `config.toml`), a new thread that omits either runs the config's, and any
 `model` is forwarded. Otherwise, when the catalog is readable, an unknown model is refused
 before the run, naming the ids the CLI advertises (a hidden id is accepted); otherwise the id is
-forwarded and Codex decides. The catalog omits some accepted levels: on CLI 0.156.1, `none` was
-accepted by luna and sol and refused by `gpt-6-astra`. On luna models, `ultra` lowers to plain
-`max`. On models that advertise `ultra`, it turns on the CLI's own task delegation; work those
-subagents do is absent from `usage` and `filesReportedByEditTools`.
+forwarded and Codex decides. A level the model does not advertise can run at the model's default
+level: on CLI 0.179.0 and 0.180.0, `ultra` on `gpt-6-luna` runs at `medium`. The catalog omits
+`none`, which `gpt-6-luna` and `gpt-6-sol` accept, and `gpt-6-astra`, `gpt-6.3-astra` and
+`gpt-6.2-sol` refuse. On models that advertise `ultra`, it turns on the CLI's own task delegation;
+work those subagents do is absent from `usage` and `filesReportedByEditTools`.

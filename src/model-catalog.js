@@ -51,6 +51,12 @@ export function modelEfforts(models, slug) {
   return effortsOf((models || []).find((model) => model?.slug === slug));
 }
 
+/** The level Codex runs a model at when none is named, or null. */
+export function defaultEffort(models, slug) {
+  const level = (models || []).find((model) => model?.slug === slug)?.default_reasoning_level;
+  return typeof level === "string" && level.trim() ? level : null;
+}
+
 /** The levels a catalog entry advertises, or null when its list is absent, empty or malformed. */
 export function effortsOf(entry) {
   if (!Array.isArray(entry?.supported_reasoning_levels)) return null;
