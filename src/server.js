@@ -148,6 +148,8 @@ export async function readStartupCatalog({
   resolve = resolveCodex,
   readCatalog = readModelCatalog,
 } = {}) {
+  // Codex prints OpenAI's models there, which say nothing of a custom provider's.
+  if (customProvider(env)) return null;
   let command;
   let commandArgs;
   try {

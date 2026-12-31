@@ -125,9 +125,11 @@ export async function executeDelegate(rawArgs, options = {}) {
     const commandArgs = codex.commandArgs ?? [];
     // A custom provider's models are not in the catalog Codex prints unless the provider supplies one, and
     // Codex warns itself when it runs a model it has no metadata for.
-    const trusted = request.model && !provider
-      ? await assertKnownModel(request.model, { command: codex.command, commandArgs, readCatalog, catalog })
-      : catalog;
+    const trusted = provider
+      ? null
+      : request.model
+        ? await assertKnownModel(request.model, { command: codex.command, commandArgs, readCatalog, catalog })
+        : catalog;
     if (cancelled()) return cancelledBeforeSpawn();
     const keptNote = await keepThreadSettings(request, { command: codex.command, commandArgs, models: trusted });
     if (keptNote) warnings.push(keptNote);

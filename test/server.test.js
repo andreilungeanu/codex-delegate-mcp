@@ -784,6 +784,15 @@ test("the catalog the description names is the one the delegate preflight trusts
   assert.ok(seen.operationRegistry, "the options runDelegateTool builds still arrive");
 });
 
+test("the startup catalog is not read on a custom provider, whose models it does not list", async () => {
+  const read = await readStartupCatalog({
+    env: { CODEX_HOME: await codexHome('model_provider = "lmstudio"\n') },
+    resolve: () => ({ command: "/bin/codex" }),
+    readCatalog: async () => [{ slug: DEFAULT_MODEL, visibility: "list" }],
+  });
+  assert.equal(read, null);
+});
+
 test("the startup catalog read is bounded, and a CLI that does not resolve reads nothing", async () => {
   let seen;
   const models = [{ slug: DEFAULT_MODEL, visibility: "list" }];

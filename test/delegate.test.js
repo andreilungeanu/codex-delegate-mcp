@@ -483,12 +483,13 @@ test("on a custom provider no model or level is sent unless named, and a named o
   let catalogReads = 0;
   const options = delegateOptions("thread-p");
   const env = { CODEX_HOME: await codexHome('model_provider = "lmstudio"\n') };
-  const run = (args) =>
+  const run = ({ catalog = null, ...args }) =>
     executeDelegate(
       { spec: "x", workspace: process.cwd(), ...args },
       {
         ...options,
         env,
+        catalog,
         readCatalog: async () => (catalogReads++, CATALOG),
         runProcess: (opts) => (sent.push(opts.args), options.runProcess(opts)),
       }
@@ -500,6 +501,10 @@ test("on a custom provider no model or level is sent unless named, and a named o
   assert.equal((await run({ model: "google/gemma-4-e4b", reasoningEffort: "high" })).status, "completed");
   assert.equal(sent[1][sent[1].indexOf("--model") + 1], "google/gemma-4-e4b");
   assert.ok(sent[1].includes('model_reasoning_effort="high"'));
+
+  // A server started on OpenAI holds its catalog, and a provider can serve a model under the same id.
+  const sameId = await run({ model: "gpt-5.6-luna", reasoningEffort: "ultra", catalog: CATALOG });
+  assert.equal(sameId.warnings, undefined);
   assert.equal(catalogReads, 0);
 });
 
