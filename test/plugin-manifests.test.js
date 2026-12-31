@@ -82,23 +82,6 @@ test("Claude plugin launches bundled code and bootstraps its runtime dependencie
   assert.ok(existsSync(resolve(ROOT, ".claude-plugin/ensure-deps.mjs")));
 });
 
-test("Cursor plugin launches the published package and points at a committed logo", () => {
-  // Cursor runs no SessionStart hook, so a plugin cache it clones never gets the
-  // dependency install the Claude manifest relies on: `node src/server.js` there dies
-  // on `Cannot find package '@modelcontextprotocol/server'`. npx carries its own tree.
-  const manifest = read(".cursor-plugin/plugin.json");
-  assert.equal(manifest.name, pluginName);
-  const server = manifest.mcpServers[serverName];
-  assert.equal(server.command, "npx");
-  assert.deepEqual(server.args, ["-y", npxPin]);
-  assert.ok(existsSync(resolve(ROOT, manifest.skills)));
-
-  // A relative logo resolves against raw.githubusercontent.com, so the file has to be
-  // committed under that path or the listing falls back to a generic icon.
-  assert.ok(!manifest.logo.startsWith("./"), "a raw.githubusercontent path takes no ./ prefix");
-  assert.ok(existsSync(resolve(ROOT, manifest.logo)), `${manifest.logo} must exist`);
-});
-
 test("Antigravity plugin manifest and MCP config reference real files and outlast the bridge hard cap", () => {
   const manifest = read(".antigravity-plugin/plugin.json");
   assert.equal(manifest.name, "delegate-to-codex");

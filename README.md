@@ -12,7 +12,7 @@
 
 <img src="assets/logo-light.png" alt="Codex Delegate logo" width="105" align="left" hspace="15">
 
-Codex Delegate is the MCP bridge to the **OpenAI Codex CLI**. From Claude Code, Cursor, Copilot or any MCP client, your agent can ask Codex for a second opinion, put one question to several models at once, or hand Codex a plan, a fix or a review, and get a structured result back from each call.
+Codex Delegate is the MCP bridge to the **OpenAI Codex CLI**. From Claude Code, Copilot or any MCP client, your agent can ask Codex for a second opinion, put one question to several models at once, or hand Codex a plan, a fix or a review, and get a structured result back from each call.
 
 <br clear="left">
 
@@ -49,7 +49,7 @@ Your agent writes the brief, Codex edits the files, and your agent reads the dif
 - 🧑‍🤝‍🧑 **Run several, cancel cleanly** — the same question across models, or independent workers, each in its own directory or Codex worktree (`worktree: true`). `cancel` waits for the exit; when it cannot confirm one, the delegate result warns.
 - 🔒 **Sandboxed by mode** — `ask`, `plan` and `review` run read-only and offline. `agent` writes inside the workspace with network access, and Codex's auto-reviewer approves or refuses anything beyond it.
 - 🔋 **Runs on Codex's own account** — delegated work uses whatever the Codex CLI is signed in with, plan or API key, separate from your host's chat quota.
-- 🤝 **One-command install** — Claude Code, Google Antigravity, GitHub Copilot CLI, Cursor and VS Code take it as a plugin, with a skill that teaches your agent to write the brief and review the result. JetBrains, Devin Desktop (Windsurf), Visual Studio and the rest add the stdio server in settings.
+- 🤝 **One-command install** — Claude Code, Google Antigravity, GitHub Copilot CLI and VS Code take it as a plugin, with a skill that teaches your agent to write the brief and review the result. JetBrains, Devin Desktop (Windsurf), Visual Studio and the rest add the stdio server in settings.
 - 🩺 **`doctor`** — checks the Codex CLI, login and workspace, and lists what needs action.
 
 ![A delegate result: one compact JSON block with the final answer, status, thread and delegation ids, workspace, Codex CLI version, cumulative thread token usage, and the files the edit tools reported changing](assets/result-json.png)
@@ -95,25 +95,6 @@ Then just ask:
 > Delegate to Codex: migrate src/api from callbacks to async/await and update the tests, then walk me through what changed.
 
 That's the whole loop — Claude writes the brief, Codex edits the files, Claude walks you through the diff.
-
-### Cursor
-
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=codex-delegate&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImNvZGV4LWRlbGVnYXRlLW1jcCJdfQ%3D%3D)
-
-Or add it under **Customize → MCPs** in the sidebar, or in `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (this project):
-
-```json
-{
-  "mcpServers": {
-    "codex-delegate": {
-      "command": "npx",
-      "args": ["-y", "codex-delegate-mcp"]
-    }
-  }
-}
-```
-
-Then ask Cursor to delegate implementation to Codex the same way.
 
 ### Google Antigravity
 

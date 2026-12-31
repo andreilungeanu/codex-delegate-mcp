@@ -10,7 +10,6 @@ test("package and plugin manifest versions stay in sync", () => {
   const lock = read("../package-lock.json");
   const manifests = [
     read("../.claude-plugin/plugin.json"),
-    read("../.cursor-plugin/plugin.json"),
     read("../.github/plugin/plugin.json"),
     read("../.antigravity-plugin/plugin.json"),
   ];
@@ -39,10 +38,6 @@ test("package and plugin manifest versions stay in sync", () => {
   assert.ok(
     JSON.stringify(read("../.mcp.copilot.json")).includes(pin),
     `.mcp.copilot.json must pin ${pin}`
-  );
-  assert.ok(
-    JSON.stringify(manifests[1].mcpServers).includes(pin),
-    `Cursor inline MCP config must pin ${pin}`
   );
 });
 
