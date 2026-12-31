@@ -12,8 +12,8 @@ may do depends on its mode:
   (`--sandbox workspace-write`, `sandbox_workspace_write.network_access=true`,
   `approval_policy="on-request"`, and `--approvals-reviewer auto-review`, or
   `approvals_reviewer="auto_review"` before Codex CLI 0.180.0): it writes inside `workspace`
-  and reaches the network without review, and the auto-reviewer approves or refuses each write
-  outside it and each command Codex's rules hold for review. The reviewer is a model and can approve
+  and the system temp folder and reaches the network without review, and the auto-reviewer approves
+  or refuses each write elsewhere and each command Codex's rules hold for review. The reviewer is a model and can approve
   an action it should refuse. Windows' elevated sandbox fails HTTPS from curl, `Invoke-WebRequest`
   and git; Codex may retry such a call through the reviewer, and `windows.sandbox = "mxc"` in
   `config.toml` runs them inside the sandbox.
