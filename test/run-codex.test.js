@@ -103,10 +103,7 @@ test("runCodexProcess announces each item once, on the event that starts it", as
   assert.deepEqual(result.filesReportedByEditTools, [path.resolve("a.js")]);
 });
 
-test("a running command reaches progress on one line and uncut", async () => {
-  // The shape that made the old 120-char cut useless: on Windows the interpreter
-  // path is the first ~50 characters of every command, so the part that says what
-  // is actually running landed past the cut on every run.
+test("a running command reaches progress on one line, uncut and without the shell in front", async () => {
   const payload = `npm run build -- --flag ${"y".repeat(300)}`;
   const command = {
     id: "i1",
@@ -122,10 +119,7 @@ test("a running command reaches progress on one line and uncut", async () => {
   );
 
   assert.equal(result.status, "completed");
-  const running = progress.find((m) => m.startsWith("running: "));
-  assert.ok(running, "the command should be announced");
-  assert.ok(running.includes(payload), "the command must survive whole, not just its wrapper");
-  assert.ok(!running.includes("\n"), "a multi-line script is read as one line");
+  assert.deepEqual(progress.filter((m) => m.startsWith("running")), [`running: ${payload}`]);
 });
 
 test("runCodexProcess trips the startup deadline when Codex never speaks", async () => {

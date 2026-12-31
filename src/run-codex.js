@@ -324,8 +324,7 @@ function createEventReducer({ emit, onThreadId }) {
   };
 
   const recordToolCall = (item) => {
-    const command =
-      item.type === "command_execution" ? oneLine(agentCommand(String(item.command || item.command_line || ""))) : undefined;
+    const command = item.type === "command_execution" ? commandText(item) : undefined;
     const exitCode = Number.isInteger(item.exit_code) ? item.exit_code : undefined;
     const status = typeof item.status === "string" ? item.status : undefined;
     state.toolCalls.set(item.id ?? Symbol(), { type: item.type, command, exitCode, status });
@@ -387,7 +386,7 @@ function createEventReducer({ emit, onThreadId }) {
       if (isToolCall(item)) recordToolCall(item);
       if (item.type === "command_execution") {
         // Not cut: a command is model output, bounded by the model's output limit.
-        const cmd = oneLine(item.command || item.command_line);
+        const cmd = commandText(item);
         if (started) {
           state.lastCommand = cmd || null;
           emit(cmd ? `running: ${cmd}` : "running command");
@@ -628,6 +627,8 @@ export function agentCommand(command) {
   }
   return argv.at(-1);
 }
+
+const commandText = (item) => oneLine(agentCommand(String(item.command || item.command_line || "")));
 
 /** POSIX shell words, or null for an unterminated quote. */
 function shellWords(text) {
