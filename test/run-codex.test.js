@@ -1781,16 +1781,22 @@ test("execution counts each tool call once by type and lists a repeated command 
   });
 });
 
-test("execution leaves out the results, hook prompts and subagent activity Codex 0.178 reports as items", async () => {
+test("execution leaves out the exec wrapper, results, hook prompts and subagent activity Codex reports as items", async () => {
   const spawn = { id: "s1", type: "collab_tool_call", tool: "spawn_agent", status: "in_progress" };
   const out = await runEvents(turn([
-    started({ id: "t1", type: "tool_call", tool: "exec" }), completed({ id: "t1", type: "tool_call", tool: "exec" }),
+    started({ id: "t1", type: "tool_call", tool: "exec" }),
+    ...ran("c1", "bash -lc ls", 0),
+    completed({ id: "t1", type: "tool_call", tool: "exec" }),
+    completed({ id: "t2", type: "tool_call", tool: "view_image" }),
     completed({ id: "f1", type: "function_call_output", name: "exec" }),
     completed({ id: "h1", type: "hook_prompt" }),
     started(spawn), completed({ ...spawn, status: "completed" }),
     completed({ id: "a2", type: "sub_agent_activity", kind: "completed" }),
   ]));
-  assert.deepEqual(out.execution, { toolCalls: { tool_call: 1, collab_tool_call: 1 } });
+  assert.deepEqual(out.execution, {
+    toolCalls: { command_execution: 1, tool_call: 1, collab_tool_call: 1 },
+    commands: [{ command: "ls", exitCode: 0 }],
+  });
 });
 
 test("execution gives a status only to a command without an exit code", async () => {

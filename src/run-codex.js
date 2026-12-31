@@ -384,7 +384,7 @@ function createEventReducer({ emit, onThreadId }) {
       if (!started && UNSUCCESSFUL.has(item.status)) {
         state.nonSuccessfulItems.push(describeNonSuccessfulItem(item));
       }
-      if (typeof item.type === "string" && !NOT_TOOL_CALLS.has(item.type)) recordToolCall(item);
+      if (isToolCall(item)) recordToolCall(item);
       if (item.type === "command_execution") {
         // Not cut: a command is model output, bounded by the model's output limit.
         const cmd = oneLine(item.command || item.command_line);
@@ -558,6 +558,10 @@ const NOT_TOOL_CALLS = new Set([
   "hook_prompt",
   "sub_agent_activity",
 ]);
+
+// Codex 0.180 reports each command and edit inside an `exec` tool_call of its own.
+const isToolCall = (item) =>
+  typeof item.type === "string" && !NOT_TOOL_CALLS.has(item.type) && !(item.type === "tool_call" && item.tool === "exec");
 
 const UNSUCCESSFUL = new Set(["failed", "declined", "interrupted"]);
 
