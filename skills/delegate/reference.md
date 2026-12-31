@@ -10,7 +10,7 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 | Field | When present | Meaning |
 | --- | --- | --- |
 | `status` | always | `completed`, `failed` or `interrupted`. |
-| `result` | always | Codex's final message on `completed`, or the plan's `overview` in `plan` mode; empty on every other status, where the thread and `warnings` say what happened. Partial answers are never substituted. |
+| `result` | always | Codex's final message on `completed`, or the plan's `overview` in `plan` mode; a final message that is not a valid plan is here as written, with `status: "failed"`. Empty on every other outcome, where the thread and `warnings` say what happened. Partial answers are never substituted. |
 | `reason` | not `completed` | See the table below. |
 | `warnings` | non-empty | Read first. Codex's own notices (a rerouted model, a deprecated setting) appear on every status. Files whose edit failed or was refused, with no later edit that succeeded, are named on every status. Other tool calls Codex reported as failed, declined or interrupted appear only when the run did not complete, and failures it only narrates in prose never do, so absence is not a clean bill of health. |
 | `filesReportedByEditTools` | non-empty | Files Codex's edit tool reported changing. Paths inside the workspace are relative; others are absolute. `git status` and the diff are the better record. |
@@ -32,7 +32,7 @@ Fields that carry no signal are omitted, so anything present is worth reading.
 | `hard-cap` | The whole-run cap elapsed. Resume the thread; a longer `timeoutMs` is the user's call. |
 | `agent-error` | Codex reported the turn failed; `warnings` carries its error. Act on that error before resuming. |
 | `died-mid-turn`, `exit-nonzero` | The process ended without finishing the turn. Check `git status` and the diff for partial work, then resume the thread. |
-| `result-unavailable` | The run finished but its final message was missing, unreadable or (in `plan`) not a valid plan. Resume the thread and ask for a concise final answer. |
+| `result-unavailable` | The run finished but its final message was missing, unreadable or (in `plan`) not a valid plan. Use the text in `result` when there is one, or resume the thread and ask for a concise final answer. |
 
 ## Resume
 

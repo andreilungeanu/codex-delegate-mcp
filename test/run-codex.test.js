@@ -496,16 +496,19 @@ test("a completed process with a missing final file fails with result-unavailabl
   assert.equal(result.threadId, "tid-missing");
 });
 
-test("a present but empty final file is a completed result", async () => {
-  const result = await runLines(
-    [{ type: "thread.started", thread_id: "tid-empty" }, { type: "turn.completed", usage: {} }],
-    { finalMessage: "" }
-  );
+test("a present but blank final file is a completed result, with a warning", async () => {
+  for (const finalMessage of ["", " \n"]) {
+    const result = await runLines(
+      [{ type: "thread.started", thread_id: "tid-empty" }, { type: "turn.completed", usage: {} }],
+      { finalMessage }
+    );
 
-  // The file is authoritative and emptiness is an answer, not a failure.
-  assert.equal(result.status, "completed");
-  assert.equal(result.reason, undefined);
-  assert.equal(result.result, "");
+    // The file is authoritative, and an agent run can finish its edits without a closing message.
+    assert.equal(result.status, "completed");
+    assert.equal(result.reason, undefined);
+    assert.equal(result.result, finalMessage);
+    assert.deepEqual(result.warnings, ["Codex ended the turn without a final message; result is empty."]);
+  }
 });
 
 test("readUsage keeps only the counts Codex actually reported", () => {

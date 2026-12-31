@@ -590,7 +590,9 @@ test("executeDelegate plan mode fails with result-unavailable on non-JSON", asyn
   assert.equal(result.status, "failed");
   assert.equal(result.reason, "result-unavailable");
   assert.equal(result.plan, undefined);
-  assert.equal(result.result, "");
+  // The run is paid for, so its text still reaches the caller.
+  assert.equal(result.result, "not-json{{{");
+  assert.match(result.warnings?.[0] ?? "", /not a valid plan/);
 });
 
 // E2BIG: a review brief past the OS limit on Linux or macOS, where the bridge sets no cap of its own.
@@ -693,8 +695,26 @@ test("plan output rejects extra properties at both object levels", async () => {
     assert.equal(result.status, "failed");
     assert.equal(result.reason, "result-unavailable");
     assert.equal(result.plan, undefined);
-    assert.equal(result.result, "");
+    assert.equal(result.result, JSON.stringify(plan));
   }
+});
+
+// A custom provider's model can ignore the output schema and fence its JSON.
+test("a plan inside one code fence is read, and one that is not a plan is not", async () => {
+  const plan = { overview: "Split it.", steps: [{ title: "Extract", detail: "Keep the ```js fence``` in the docs." }] };
+  const planOf = async (result) => {
+    const options = delegateOptions("tid-fence");
+    options.runProcess = async () => ({ status: "completed", exitCode: 0, threadId: "tid-fence", result, warnings: [], filesReportedByEditTools: [] });
+    return executeDelegate({ spec: "plan it", mode: "plan", workspace: process.cwd() }, options);
+  };
+  for (const fence of ["```json\n", "```\r\n", "\n```JSON\n"]) {
+    const out = await planOf(fence + JSON.stringify(plan, null, 2) + "\n```\n");
+    assert.deepEqual([out.status, out.plan, out.result, out.warnings], ["completed", plan, plan.overview, undefined]);
+  }
+  assert.equal((await planOf("```json\n[]\n```")).reason, "result-unavailable");
+  // Nothing to hand over, and the run itself warns of an empty message.
+  const empty = await planOf("");
+  assert.deepEqual([empty.reason, empty.result, empty.warnings], ["result-unavailable", "", undefined]);
 });
 
 test("cancel resolves only after the delegation has actually settled", async () => {

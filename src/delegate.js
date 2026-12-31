@@ -187,7 +187,10 @@ export async function executeDelegate(rawArgs, options = {}) {
     // payload is not sent twice.
     plan = parsePlan(result);
     if (plan) result = plan.overview;
-    else [status, reason, result] = ["failed", "result-unavailable", ""];
+    else {
+      [status, reason] = ["failed", "result-unavailable"];
+      if (result.trim()) warnings.push("Codex's final message is not a valid plan; result holds it as written.");
+    }
   }
 
   let worktree;
@@ -225,10 +228,11 @@ export async function executeDelegate(rawArgs, options = {}) {
   };
 }
 
-/** The plan in Codex's final message, or undefined when it is not one. */
+/** The plan in Codex's final message, or undefined when it is not one. A model that ignores the output schema can fence it. */
 function parsePlan(text) {
+  const fenced = /^\s*```\w*\s([^]*)```\s*$/.exec(text);
   try {
-    return planSchema.parse(JSON.parse(text));
+    return planSchema.parse(JSON.parse(fenced ? fenced[1] : text));
   } catch {
     return undefined;
   }

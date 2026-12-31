@@ -269,6 +269,7 @@ export async function runCodexProcess({
     drainEscaped,
     drainMs,
     status,
+    blankResult: status === "completed" && !result.trim(),
     stderrTail,
   });
 
@@ -460,9 +461,11 @@ function buildRunWarnings({
   drainEscaped,
   drainMs,
   status,
+  blankResult,
   stderrTail,
 }) {
   const warnings = [];
+  if (blankResult) warnings.push("Codex ended the turn without a final message; result is empty.");
   if (agentError) warnings.push(`Codex error: ${agentError}`);
   if (timeoutReason === "startup-timeout") {
     warnings.push(
