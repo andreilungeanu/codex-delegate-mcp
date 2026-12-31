@@ -30,7 +30,8 @@ Every run loads `~/.codex/config.toml`, so its plugins, MCP servers, model provi
 trust apply; the mode's sandbox and approval flags, and the `model`, `reasoningEffort`, `webSearch`
 and `fast` a call sends, override it. A `default_permissions` profile there does not loosen a
 mode's sandbox.
-Every run passes `--disable hooks`, and not `--trust` or `--ignore-rules`. On Codex CLI 0.175.0
+Every run turns off the hooks and the `notify` program in that config (`--disable hooks`,
+`notify=[]`), and passes neither `--trust` nor `--ignore-rules`. On Codex CLI 0.175.0
 and later a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex loads the
 repository's `.codex/config.toml` only when that config trusts the project.
 

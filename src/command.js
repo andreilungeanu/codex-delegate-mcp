@@ -193,6 +193,9 @@ function commonFlags(request, resultFile, outputSchemaFile, flags) {
     // The user's ~/.codex/config.toml applies, with its plugins and MCP servers; what follows overrides it.
     "--disable",
     "hooks",
+    // config.toml's notify program runs after every turn, and --disable hooks does not cover it.
+    "-c",
+    "notify=[]",
   ];
 
   // Codex turns web search off in every review itself.

@@ -57,7 +57,7 @@ when the task completed. Earlier CLIs wait on the call.
 Codex CLI 0.180.0 and later gets `--effort`, `--web-search`, `--service-tier` and
 `--approvals-reviewer`. Earlier CLIs refuse those flags, so they, and a CLI whose version cannot be
 read, get the same settings as `-c` config keys. The approval policy, the sandbox's network access,
-the Fast mode feature gate and the review brief go through `-c` on every version. `doctor deep`
+the Fast mode feature gate, the empty `notify` and the review brief go through `-c` on every version. `doctor deep`
 checks the CLI's help for the flags its version is passed.
 
 ## Web search

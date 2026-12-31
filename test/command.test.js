@@ -149,14 +149,14 @@ test("Codex 0.180.0 and later gets a flag for each setting that has one, and -c 
     });
   };
   const review = { mode: "review", reviewTarget: { kind: "uncommitted" } };
-  const agent = ["approval_policy", "--approvals-reviewer auto-review", "sandbox_workspace_write.network_access", "--web-search live"];
+  const agent = ["approval_policy", "--approvals-reviewer auto-review", "sandbox_workspace_write.network_access", "notify", "--web-search live"];
   const fast = ["--service-tier fast", "features.fast_mode"];
 
   assert.deepEqual(settings({ mode: "agent" }), [...agent, ...fast, "--effort=high"]);
   assert.deepEqual(settings({ mode: "agent", resumeThreadId: "tid" }), [...agent, "--effort=high"]);
-  assert.deepEqual(settings({ mode: "ask", webSearch: false }), ["approval_policy", "--web-search disabled", ...fast, "--effort=high"]);
-  assert.deepEqual(settings(review), ["approval_policy", ...fast, "--effort=high", "developer_instructions"]);
-  assert.deepEqual(settings({ mode: "agent" }, { fullAccess: true }), ["--web-search live", ...fast, "--effort=high"]);
+  assert.deepEqual(settings({ mode: "ask", webSearch: false }), ["approval_policy", "notify", "--web-search disabled", ...fast, "--effort=high"]);
+  assert.deepEqual(settings(review), ["approval_policy", "notify", ...fast, "--effort=high", "developer_instructions"]);
+  assert.deepEqual(settings({ mode: "agent" }, { fullAccess: true }), ["notify", "--web-search live", ...fast, "--effort=high"]);
 });
 
 test("a Codex older than 0.180.0, or of unknown version, gets -c, since it refuses the flags", () => {
@@ -414,7 +414,7 @@ test("build initial agent args", () => {
   assert.ok(!args.includes("fix it"));
 });
 
-test("every run loads the user's Codex config and tolerates a key this CLI does not know", () => {
+test("every run loads the user's Codex config, tolerates a key this CLI does not know, and runs none of its hooks or notify", () => {
   // Codex 0.175.0+ refuses an unknown -c key or feature on its own; --strict-config would also fail
   // every run over a stale key in the user's config.toml.
   const base = { spec: "x", workspace: "/repo", reasoningEffort: "high", fast: true };
@@ -430,6 +430,8 @@ test("every run loads the user's Codex config and tolerates a key this CLI does 
   for (const [run, built] of Object.entries({ initial, resume, review })) {
     assert.ok(!built.args.includes("--ignore-user-config"), `${run} skips the user config`);
     assert.ok(!built.args.includes("--strict-config"), `${run} refuses an unknown config key`);
+    assert.equal(built.args[built.args.indexOf("hooks") - 1], "--disable", run);
+    assert.equal(built.args[built.args.indexOf("notify=[]") - 1], "-c", run);
   }
 });
 
