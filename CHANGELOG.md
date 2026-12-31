@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-31
+
+### Added
+
+- A file renamed by Codex CLI 0.181.0 or later is listed in `filesReportedByEditTools` under its new
+  name too.
+
+### Changed
+
+- `fast: false`, the default, runs a new thread at standard speed even when `config.toml` sets the
+  fast tier. A custom provider keeps its config's.
+- Every run turns off the `notify` program in the Codex config, as it does hooks.
+- Progress shows the command Codex runs without the shell in front of it.
+- The warning for a reasoning level the model does not advertise names the level Codex can run
+  instead.
+- `doctor` says what to do when the default model or level is missing or retiring.
+
+### Removed
+
+- The Cursor plugin and its README section: Cursor is now Grok Build.
+- The refusal of nested delegation, with `recursionGuard` in `doctor`. Codex does not pass
+  `CODEX_DELEGATE_DEPTH` on to the MCP servers it starts, so a nested run went through anyway.
+
+### Fixed
+
+- `filesReportedByEditTools` leaves out edits that failed, were refused or did not finish. A warning
+  names those files.
+- A resume returns the directory the thread ran in as `workspace`, lists edited files relative to it,
+  and returns `worktree` when the thread has one.
+- A `plan` whose final message is not a valid plan returns that message in `result` instead of
+  dropping it, and a plan inside a code fence is read.
+- A run that completes without a final message returns a warning.
+- An event holding U+2028 or U+2029 is read whole instead of being dropped.
+- `execution` leaves out the `exec` call Codex CLI 0.180.0 wraps around each command and edit.
+- With a custom provider, a level is no longer checked against OpenAI's catalog.
+- Two `doctor deep` runs at once no longer fail each other's sandbox test.
+- The README and server instructions say `agent` also writes to the system temp folder, and the
+  README that `ask`, `plan` and `review` keep Codex's shell and edits offline.
+
 ## [3.9.0] - 2026-12-25
 
 ### Added
