@@ -19,7 +19,7 @@ import {
   DEFAULT_HARD_CAP_MS,
   DEFAULT_STARTUP_MS,
 } from "./run-codex.js";
-import { normalizeEditToolFiles } from "./edit-tool-files.js";
+import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
 import { createOperationRegistry } from "./ops.js";
 import { preflightReviewTarget, isGitRepo } from "./git-preflight.js";
 import { findCodexWorktree } from "./worktree.js";
@@ -205,8 +205,8 @@ export async function executeDelegate(rawArgs, options = {}) {
     else if (request.worktree) warnings.push("Codex ran in a new worktree the bridge could not locate; `git worktree list` in the repository lists it.");
   }
 
-  const files = normalizeEditToolFiles(processResult.filesReportedByEditTools || [], workspace);
-  const unlandedEdits = normalizeEditToolFiles(processResult.unlandedEdits || [], workspace);
+  const files = normalizeAgentReportedFiles(processResult.filesReportedByEditTools || [], workspace);
+  const unlandedEdits = normalizeAgentReportedFiles(processResult.unlandedEdits || [], workspace);
   if (unlandedEdits.length) {
     warnings.push(`Codex's edits to these files failed, were refused or did not finish, and can be partly made; check the diff: ${unlandedEdits.join(", ")}`);
   }

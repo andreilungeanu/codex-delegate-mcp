@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
 import {
-  normalizeEditToolFiles,
+  normalizeAgentReportedFiles,
   pathsFromFileChangeItem,
-} from "../src/edit-tool-files.js";
+} from "../src/agent-reported-files.js";
 
 test("pathsFromFileChangeItem extracts path strings", () => {
   assert.deepEqual(
@@ -34,7 +34,7 @@ test("a renamed file is listed under both its names", () => {
 
   const paths = renamed(`env://local${pathToFileURL(to).pathname}`);
   assert.deepEqual(paths, [from, to]);
-  assert.deepEqual(normalizeEditToolFiles(paths, workspace), ["old.txt", "src/new name #1.txt"]);
+  assert.deepEqual(normalizeAgentReportedFiles(paths, workspace), ["old.txt", "src/new name #1.txt"]);
 
   for (const unusable of [undefined, null, 7, "", "env://local", "env://local/", "https://example.com/x", "env://local/%E0%A4%A"]) {
     assert.deepEqual(renamed(unusable), [from], String(unusable));
@@ -46,9 +46,9 @@ test("a file renamed on a network share keeps its server and share", { skip: pro
   assert.deepEqual(pathsFromFileChangeItem({ changes: [change] }), ["\\\\server\\share\\a.txt", "\\\\server\\share\\b c.txt"]);
 });
 
-test("normalizeEditToolFiles relativizes and dedupes", () => {
+test("normalizeAgentReportedFiles relativizes and dedupes", () => {
   const workspace = path.resolve("/repo");
-  const files = normalizeEditToolFiles(
+  const files = normalizeAgentReportedFiles(
     [
       path.join(workspace, "src", "a.js"),
       path.join(workspace, "src", "a.js"),
@@ -59,10 +59,10 @@ test("normalizeEditToolFiles relativizes and dedupes", () => {
   assert.deepEqual(files, ["src/a.js", "src/b.js"]);
 });
 
-test("normalizeEditToolFiles keeps a workspace file named '..env' relative", async () => {
+test("normalizeAgentReportedFiles keeps a workspace file named '..env' relative", async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), "cdm-dotdot-"));
   const dotdot = path.join(workspace, "..env");
   await writeFile(dotdot, "x", "utf8");
   const outside = path.join(path.dirname(workspace), "a.js");
-  assert.deepEqual(normalizeEditToolFiles([dotdot, outside], workspace), ["..env", outside]);
+  assert.deepEqual(normalizeAgentReportedFiles([dotdot, outside], workspace), ["..env", outside]);
 });

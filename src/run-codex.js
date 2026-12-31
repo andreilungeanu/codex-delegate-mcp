@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { readFile, unlink } from "node:fs/promises";
 import { DETACHED, stopChild, withDeadline } from "./proc.js";
-import { pathsFromFileChangeItem } from "./edit-tool-files.js";
+import { pathsFromFileChangeItem } from "./agent-reported-files.js";
 
 const STDERR_CAP = 64 * 1024;
 const STDERR_TAIL_CHARS = 2000;

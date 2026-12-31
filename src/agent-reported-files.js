@@ -11,7 +11,7 @@ function relativize(abs, workspace) {
   return r.split(path.sep).join("/");
 }
 
-export function normalizeEditToolFiles(paths, workspace) {
+export function normalizeAgentReportedFiles(paths, workspace) {
   return [...new Set(paths.map((p) => relativize(path.resolve(workspace, p), workspace)))];
 }
 

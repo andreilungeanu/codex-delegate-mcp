@@ -129,7 +129,7 @@ A non-positive or malformed `_MS` value falls back to the default.
 | `src/git-preflight.js` | Checks that a review workspace is a Git repository and validates applicable review targets before Codex is spawned. |
 | `src/worktree.js` | Finds the checkout `codex exec --worktree` made for a thread, from the owner record Codex keeps in the repository's worktree metadata. |
 | `src/errors.js` | Builds the errors a caller tells apart by `code`. |
-| `src/edit-tool-files.js` | Extracts paths from native Codex `file_change` events and normalizes them relative to the workspace. |
+| `src/agent-reported-files.js` | Extracts paths from native Codex `file_change` events and normalizes them relative to the workspace. |
 | `src/version.js` | Defines the package version reported by the server and doctor. |
 
 ## Local development
