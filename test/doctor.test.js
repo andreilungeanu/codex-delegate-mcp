@@ -192,18 +192,16 @@ test("a workload identity login is named as one, without its account ids", async
   }
 });
 
-test("doctor reports the recursion guard and env knobs only when set", async () => {
+test("doctor reports env knobs only when set", async () => {
   const out = await runDoctor(
     options({
-      env: { CODEX_DELEGATE_DEPTH: "1", CODEX_DELEGATE_STARTUP_MS: "90000", CODEX_DELEGATE_FULL_ACCESS: "1", UNRELATED: "x" },
+      env: { CODEX_DELEGATE_STARTUP_MS: "90000", CODEX_DELEGATE_FULL_ACCESS: "1", UNRELATED: "x" },
     })
   );
 
-  assert.deepEqual(out.recursionGuard, { depth: "1" });
   assert.deepEqual(out.env, { CODEX_DELEGATE_STARTUP_MS: "90000", CODEX_DELEGATE_FULL_ACCESS: "1" });
 
   const quiet = await runDoctor(options());
-  assert.equal("recursionGuard" in quiet, false);
   assert.equal("env" in quiet, false);
 });
 

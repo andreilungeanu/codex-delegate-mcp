@@ -65,13 +65,6 @@ export async function executeDelegate(rawArgs, options = {}) {
     onRunDecided,
   } = options;
 
-  if (env.CODEX_DELEGATE_DEPTH && String(env.CODEX_DELEGATE_DEPTH).trim() !== "") {
-    throw codedError(
-      "recursion_refused",
-      "Refusing nested delegation (CODEX_DELEGATE_DEPTH is already set). The orchestrator should call this MCP server, not nest workers."
-    );
-  }
-
   const provider = customProvider(env);
   const request = validateDelegateInput(rawArgs, { cwd, provider });
 

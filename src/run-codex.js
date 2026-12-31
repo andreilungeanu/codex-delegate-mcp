@@ -94,8 +94,7 @@ export async function runCodexProcess({
   const sendsStdin = typeof stdin === "string";
   const spawnOpts = {
     cwd,
-    // Recursion marker for nested delegate detection by the parent server.
-    env: { ...env, CODEX_DELEGATE_DEPTH: "1" },
+    env,
     stdio: [sendsStdin ? "pipe" : "ignore", "pipe", "pipe"],
     windowsHide: true,
     shell: false,

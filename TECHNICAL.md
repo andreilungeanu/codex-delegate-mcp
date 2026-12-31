@@ -50,7 +50,7 @@ when the task completed. Earlier CLIs wait on the call.
 
 ## `doctor` tool
 
-`doctor` reports diagnostics without a model turn. `agent.latestVersion` is the newest release on the channel `codex update` installs from, with a warning when it is newer than the installed CLI; it is left out when the channel cannot be read. Sections with nothing to report (an inactive recursion guard, unset environment knobs) are left out. `auth.provider` names a custom provider; with one, a logged-out `codex login status` is not a warning and `deep` reports `models` as `{ ran: false, reason: "custom provider" }`. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's span, used percent and reset time, plus `limitReached`, `credits` and `resetCredits` when Codex reports them, or `{ ran: false, reason: "unreadable" }`; the plan goes to `auth.plan`), help-surface checks, which report only through `warnings`, `network` (`codex doctor --network-only`: the overall status and each check that is not `ok`, each also a warning with Codex's remediation; `{ ran: false }` on a CLI without it) and `sandbox` (a directory created under `codex sandbox -P :workspace` and `-P :read-only`, with no model call: `workspace-write` should read `wrote` and `read-only` `refused`; anything else is a warning; skipped under `CODEX_DELEGATE_FULL_ACCESS`; `{ ran: false }` with the reason when its temp directory cannot be used). Its payload is the tool result itself.
+`doctor` reports diagnostics without a model turn. `agent.latestVersion` is the newest release on the channel `codex update` installs from, with a warning when it is newer than the installed CLI; it is left out when the channel cannot be read. `env` lists the environment knobs that are set, and is left out when none is. `auth.provider` names a custom provider; with one, a logged-out `codex login status` is not a warning and `deep` reports `models` as `{ ran: false, reason: "custom provider" }`. `deep` adds `models` (listed ids, the level list most models share with the models that differ named, the default model check, retirement dates), `usage` (each window's span, used percent and reset time, plus `limitReached`, `credits` and `resetCredits` when Codex reports them, or `{ ran: false, reason: "unreadable" }`; the plan goes to `auth.plan`), help-surface checks, which report only through `warnings`, `network` (`codex doctor --network-only`: the overall status and each check that is not `ok`, each also a warning with Codex's remediation; `{ ran: false }` on a CLI without it) and `sandbox` (a directory created under `codex sandbox -P :workspace` and `-P :read-only`, with no model call: `workspace-write` should read `wrote` and `read-only` `refused`; anything else is a warning; skipped under `CODEX_DELEGATE_FULL_ACCESS`; `{ ran: false }` with the reason when its temp directory cannot be used). Its payload is the tool result itself.
 
 ## Codex settings and CLI versions
 
@@ -107,9 +107,6 @@ All optional.
 
 A non-positive or malformed `_MS` value falls back to the default.
 
-`CODEX_DELEGATE_DEPTH` is set on the child process as a recursion marker. If it is already set
-when `delegate` is called, the call is refused — a delegated agent must not spawn another one.
-
 ## Source layout
 
 | Module | Ownership |
@@ -124,7 +121,7 @@ when `delegate` is called, the call is refused — a delegated agent must not sp
 | `src/tasks.js` | Keeps the MCP tasks a `delegate` call is answered with, answers `tasks/get`, `tasks/update` and `tasks/cancel`, and keeps a finished task for an hour. |
 | `src/ops.js` | Tracks active delegations, assigns delegation IDs, associates running delegations with Codex thread IDs, and implements cancellation. |
 | `src/resolve-codex.js` | Resolves and probes the Codex CLI on every delegation and diagnostic call. See [Codex resolution](#codex-resolution). |
-| `src/doctor.js` | Produces setup diagnostics for the plugin, MCP client, Codex CLI and its latest release, login, workspace, recursion guard and set environment knobs, collecting what needs action in `warnings`; `deep` adds the model catalog, the account's usage, CLI help-surface checks, Codex's network checks and a sandbox write test. |
+| `src/doctor.js` | Produces setup diagnostics for the plugin, MCP client, Codex CLI and its latest release, login, workspace and set environment knobs, collecting what needs action in `warnings`; `deep` adds the model catalog, the account's usage, CLI help-surface checks, Codex's network checks and a sandbox write test. |
 | `src/app-server.js` | Sends one request to `codex app-server` and returns its answer, or null. |
 | `src/account.js` | Reads the account's plan and usage windows from `codex app-server` (`account/rateLimits/read`) for `doctor deep`, and warns at 80% of a window or a reached limit. |
 | `src/codex-config.js` | Locates `CODEX_HOME` and reads the provider and model the user's `config.toml` selects. |

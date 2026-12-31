@@ -59,20 +59,6 @@ function delegateOptions(threadId) {
   };
 }
 
-test("CODEX_DELEGATE_DEPTH=0 still refuses nesting", async () => {
-  await assert.rejects(
-    () =>
-      executeDelegate(
-        { spec: "x" },
-        {
-          env: { CODEX_DELEGATE_DEPTH: "0" },
-          resolve: () => ({ command: "x", version: "0.144.4" }),
-        }
-      ),
-    (err) => err.code === "recursion_refused"
-  );
-});
-
 test("executeDelegate wires resolve + process + edit-tool files", async () => {
   const registry = createOperationRegistry();
   const result = await executeDelegate(

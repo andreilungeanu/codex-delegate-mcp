@@ -509,8 +509,6 @@ async function shutDownBusyServer(name, shutDown) {
   // The server's own temp folder, so the delegation's folder can be looked for after the exit.
   const serverTmp = await mkdtemp(path.join(tmpdir(), `cdm-${name}-tmp-`));
   const env = { ...process.env, CODEX_DELEGATE_COMMAND: process.execPath, TEMP: serverTmp, TMP: serverTmp, TMPDIR: serverTmp };
-  // Set when the suite runs inside a delegation, and the server would refuse the call.
-  delete env.CODEX_DELEGATE_DEPTH;
 
   const child = spawn(process.execPath, [serverPath], {
     stdio: ["pipe", "pipe", "pipe"],
@@ -620,7 +618,6 @@ test("a real server describes the models its CLI lists, read before the first to
   await writeFile(path.join(dir, "debug"), `console.log(${JSON.stringify(JSON.stringify(catalog))});`);
 
   const env = { ...process.env, CODEX_DELEGATE_COMMAND: process.execPath };
-  delete env.CODEX_DELEGATE_DEPTH;
   const child = spawn(process.execPath, [serverPath], { cwd: dir, stdio: ["pipe", "pipe", "pipe"], env });
   try {
     let buffer = "";

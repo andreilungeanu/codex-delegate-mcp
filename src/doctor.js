@@ -12,7 +12,7 @@ import { readPackageVersion } from "./version.js";
 import { customProvider } from "./codex-config.js";
 import { runProgram } from "./programs.js";
 
-/** Reported when set: each changes how a delegation runs. CODEX_DELEGATE_DEPTH is recursionGuard. */
+/** Reported when set: each changes how a delegation runs. */
 const ENV_KNOBS = ["CODEX_DELEGATE_COMMAND", "CODEX_DELEGATE_STARTUP_MS", "CODEX_DELEGATE_HARD_CAP_MS", "CODEX_DELEGATE_FULL_ACCESS"];
 
 const PROBE_TIMEOUT_MS = 8000;
@@ -116,8 +116,6 @@ export async function runDoctor({
     workspace: await describeWorkspace(workspace, warnings, execFileImpl),
   };
 
-  const depth = env.CODEX_DELEGATE_DEPTH;
-  if (depth && String(depth).trim()) out.recursionGuard = { depth };
   const set = ENV_KNOBS.filter((name) => env[name] !== undefined);
   if (set.length) out.env = Object.fromEntries(set.map((name) => [name, env[name]]));
   out.warnings = warnings;
