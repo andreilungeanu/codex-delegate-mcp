@@ -111,32 +111,29 @@ test("quotes and backslashes in a reasoning effort stay inside one config argume
   assert.deepEqual(args, baseline, "only the quoted value changes; no argv entries are added");
 });
 
-test("fast defaults off; only sets Codex service_tier when true", () => {
-  const off = validateDelegateInput({ workspace: process.cwd(), spec: "x" });
-  assert.equal(off.fast, false);
-  const offArgs = buildCodexArgs(
-    { ...off, workspace: "/repo", webSearch: false },
-    { resultFile: "/tmp/out.txt" }
-  ).args;
-  assert.ok(!offArgs.some((a) => String(a).includes("service_tier")));
-  assert.ok(!offArgs.some((a) => String(a).includes("fast_mode")));
-
-  const on = validateDelegateInput({ workspace: process.cwd(), spec: "x", fast: true });
-  assert.equal(on.fast, true);
-  const onArgs = buildCodexArgs(
-    { ...on, workspace: "/repo", webSearch: false },
-    { resultFile: "/tmp/out.txt" }
-  ).args;
-  assert.ok(onArgs.includes('service_tier="fast"'));
-  assert.ok(onArgs.includes("features.fast_mode=true"));
+test("a new thread names its service tier, so config.toml's never applies unasked", () => {
+  const speed = (input, { provider, cliVersion } = {}) => {
+    const request = validateDelegateInput({ workspace: process.cwd(), spec: "x", ...input }, { provider });
+    const { args } = buildCodexArgs(request, { resultFile: "/tmp/out.txt", cliVersion });
+    return args.filter((a, i) => /service.tier|fast_mode/.test(a) || args[i - 1] === "--service-tier");
+  };
+  const review = { mode: "review", reviewTarget: { kind: "uncommitted" } };
+  assert.deepEqual(speed({}), ['service_tier="default"']);
+  assert.deepEqual(speed({}, { cliVersion: "0.180.0" }), ["--service-tier", "default"]);
+  assert.deepEqual(speed(review, { cliVersion: "0.180.0" }), ["--service-tier", "default"]);
+  assert.deepEqual(speed({ fast: true }), ['service_tier="fast"', "features.fast_mode=true"]);
+  assert.deepEqual(speed({}, { provider: "lmstudio" }), []);
+  assert.deepEqual(speed({ fast: true }, { provider: "lmstudio" }), ['service_tier="fast"', "features.fast_mode=true"]);
 });
 
 test("a resume sends no service tier, since Codex keeps the thread's", () => {
-  const { args } = buildCodexArgs(
-    { spec: "x", mode: "agent", workspace: "/repo", resumeThreadId: "tid", fast: true },
-    { resultFile: "/tmp/out.txt" }
-  );
-  assert.ok(!args.some((a) => /service.tier|fast_mode/.test(a)), args.join(" "));
+  for (const fast of [true, false]) {
+    const { args } = buildCodexArgs(
+      { spec: "x", mode: "agent", workspace: "/repo", resumeThreadId: "tid", fast },
+      { resultFile: "/tmp/out.txt" }
+    );
+    assert.ok(!args.some((a) => /service.tier|fast_mode/.test(a)), args.join(" "));
+  }
 });
 
 test("Codex 0.180.0 and later gets a flag for each setting that has one, and -c for the rest", () => {

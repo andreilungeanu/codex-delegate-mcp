@@ -28,7 +28,7 @@ outside it, and `webSearch` controls Codex's web search tool only.
 
 Every run loads `~/.codex/config.toml`, so its plugins, MCP servers, model provider and project
 trust apply; the mode's sandbox and approval flags, and the `model`, `reasoningEffort`, `webSearch`
-and `fast: true` a call sends, override it. A `default_permissions` profile there does not loosen a
+and `fast` a call sends, override it. A `default_permissions` profile there does not loosen a
 mode's sandbox.
 Every run passes `--disable hooks`, and not `--trust` or `--ignore-rules`. On Codex CLI 0.175.0
 and later a run into a git repository leaves `~/.codex/config.toml` unchanged, and Codex loads the

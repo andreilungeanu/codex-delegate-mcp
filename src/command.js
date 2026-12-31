@@ -201,10 +201,13 @@ function commonFlags(request, resultFile, outputSchemaFile, flags) {
     args.push(...(flags ? ["--web-search", search] : ["-c", `web_search=${tomlString(search)}`]));
   }
 
-  // A resumed thread keeps the service tier it started with, whatever the run asks for (measured on
-  // Codex 0.177.4, 0.179.0 and 0.180.0); delegate.js warns.
-  if (request.fast && !request.resumeThreadId) {
-    args.push(...(flags ? ["--service-tier", "fast"] : ["-c", 'service_tier="fast"']), "-c", "features.fast_mode=true");
+  // A resumed thread keeps the tier it started with (measured on Codex 0.177.4, 0.179.0 and 0.180.0);
+  // delegate.js warns. A new one names its tier, since config.toml's can be the fast one. A custom
+  // provider keeps its config's: the tiers are OpenAI's.
+  if (!request.resumeThreadId && (request.fast || !request.provider)) {
+    const tier = request.fast ? "fast" : "default";
+    args.push(...(flags ? ["--service-tier", tier] : ["-c", `service_tier=${tomlString(tier)}`]));
+    if (request.fast) args.push("-c", "features.fast_mode=true");
   }
 
   if (outputSchemaFile) args.push("--output-schema", outputSchemaFile);
@@ -304,6 +307,7 @@ export function validateDelegateInput(raw, { cwd = process.cwd(), provider = nul
     spec,
     mode,
     workspace,
+    provider,
     resumeThreadId,
     model,
     reasoningEffort,
