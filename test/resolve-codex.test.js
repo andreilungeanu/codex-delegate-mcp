@@ -38,8 +38,6 @@ test("resolveCodex reports the version without gating on it", async () => {
     homeDir: "/nonexistent-home",
   };
 
-  // An old CLI is the caller's business, not ours to refuse: any floor we set
-  // could only mean "older than we happened to test".
   assert.equal(
     (await resolveCodex({ ...base, runVersion: () => "codex-cli 0.100.0" })).version,
     "0.100.0"
@@ -100,9 +98,7 @@ test("a standalone releases path that cannot be listed is skipped", async () => 
 });
 
 test("a failed resolution keeps the resolver's notes", async () => {
-  // The shape of an npm-only Windows install: the only codex on PATH is a .cmd
-  // shim, nothing else resolves, and the resolver refuses. The note that says
-  // why is written at the same moment it used to be thrown away.
+  // A Windows install whose only codex is a .cmd shim nothing can run.
   try {
     await resolveCodex({
       env: { PATH: "", Path: "" },
@@ -356,8 +352,7 @@ test("off Windows the PATH lookup takes the first codex that can run", { skip: p
 });
 
 test("a standalone release installed after the first call is picked up on the next", async () => {
-  // `codex update` adds the new release and leaves the old one on disk. A stored path
-  // that still existed kept the server on the old CLI, refusing its new models.
+  // `codex update` adds the new release and leaves the old one on disk.
   const home = await mkdtemp(path.join(tmpdir(), "cdm-update-"));
   const install = (version) => standaloneRelease(path.join(home, ".codex"), version);
   const opts = {

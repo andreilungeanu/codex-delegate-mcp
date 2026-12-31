@@ -66,8 +66,7 @@ test("an omitted or empty workspace is refused, on a first turn and on a resume"
       () => validateDelegateInput({ spec: "x", ...extra }),
       (err) => err.code === "invalid_workspace" && /workspace is required/.test(err.message)
     );
-    // An empty string is the same hazard: `raw.workspace || cwd` used to resolve it
-    // to the server cwd, exactly what this refuses.
+    // Blank text must not fall back to the server's cwd.
     assert.throws(
       () => validateDelegateInput({ spec: "x", workspace: "   ", ...extra }),
       (err) => err.code === "invalid_workspace"
@@ -638,11 +637,8 @@ test("a spec far past the CreateProcess limit is fine once it leaves argv", () =
 });
 
 test("the argv estimate follows the Windows quoting rule for backslashes around quotes", () => {
-  // The rule Node applies when it joins argv into a win32 command line, and the
-  // rule CommandLineToArgvW applies reading it back: backslashes double only when
-  // they precede a quote or terminate a quoted argument. Escaping only the quote
-  // undercounts exactly the tokens whose length is hardest to eyeball — Windows
-  // paths beside quoted values in a review brief.
+  // Node writes, and CommandLineToArgvW reads, backslashes doubled only before a quote or at the end of
+  // a quoted argument.
   const cases = [
     // plain quote: a\"b wrapped            -> 4 + 2 quotes + 1 separator
     ['a"b', 7],

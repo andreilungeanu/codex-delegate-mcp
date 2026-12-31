@@ -99,12 +99,7 @@ test("cancel waits for every selected delegation before reporting a failure", as
   }
 });
 
-/**
- * A resume shares its thread id with the turn it resumes. Both are live and both
- * are cancellable; storing one delegation per thread id would let whichever
- * finished first deregister the other, after which cancel reports a running
- * delegation as already gone.
- */
+// A resume and the turn it resumes share a thread id, and both can be running.
 test("a thread id shared by two delegations cancels both", async () => {
   const reg = createOperationRegistry();
   let hits = 0;

@@ -1270,11 +1270,7 @@ test("runCodexProcess does not time out a silent mid-turn run", async () => {
   assert.equal(result.result, "quiet but fine");
 });
 
-/**
- * The brief travels on stdin so it never lands in a command line. That adds the one
- * pipe the run has to close itself: the delegation waits for the child's 'close',
- * which does not arrive while any stdio pipe is still open.
- */
+// stdin is the one pipe the run closes itself; the child's 'close' waits for every pipe.
 function stdinChild({ lines = [], exitCode = 0, writeResult, stdinImpl } = {}) {
   const child = new EventEmitter();
   child.pid = 4243;
@@ -1378,9 +1374,7 @@ test("a child that dies mid-write does not take the server down with it", async 
   assert.equal(out.exitCode, 1);
 });
 
-// A child that dies mid-run raises EPIPE on whichever pipe was being written. stdin
-// has had a listener since that took the server down once; readline attaches none of
-// its own to stdout, and forwards an input error onto the interface besides.
+// readline attaches no error listener to stdout, and re-emits an input error on its own interface.
 test("an error on stdout or stderr does not take the server down", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "cdm-pipe-err-"));
   const resultFile = path.join(dir, "last.txt");
@@ -1627,9 +1621,6 @@ test("a timeout and a cancel share one stop", async () => {
   assert.equal(out.reason, "startup-timeout");
 });
 
-// The startup deadline is the only guard on a launcher that never gets going, and
-// "output" is not the same fact as "a JSONL event". A wedged Codex that writes one
-// diagnostic line first used to buy itself the whole hard cap.
 test("a stderr line before any JSONL does not disarm the startup deadline", async () => {
   const { spawn } = await import("node:child_process");
   const dir = await mkdtemp(path.join(tmpdir(), "cdm-startup-stderr-"));

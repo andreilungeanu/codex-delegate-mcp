@@ -50,19 +50,13 @@ test("treeKill does nothing without a pid", async () => {
   assert.deepEqual(await recordKills(undefined, { childAlive: true }), []);
 });
 
-// ---------------------------------------------------------------------------
-// Real processes. Everything above records call shape; none of it would notice
-// that `detached` was dropped from the spawn, that `taskkill` lost `/T`, or that
-// the kill never reached the OS at all.
-// ---------------------------------------------------------------------------
+// Real processes from here on: the recorded calls above cannot notice a spawn without `detached`, a
+// `taskkill` without `/T`, or a kill that never reaches the OS.
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/spawns-grandchild.mjs", import.meta.url));
 
-/**
- * A pid that has exited but not been waited on is still a valid signal target. Under
- * a container the test process can be pid 1 and reap nothing, so `kill(pid, 0)`
- * succeeding is not proof of life — read the state instead where /proc exists.
- */
+// `kill(pid, 0)` also succeeds on an exited process nobody reaped, as in a container where the test
+// process is pid 1, so the state is read where /proc exists.
 function pidAlive(pid) {
   try {
     process.kill(pid, 0);
@@ -102,16 +96,11 @@ async function startTree(mode) {
   return { child, grandchildPid, exited };
 }
 
-// POSIX-only, and not for lack of a Windows equivalent to write: on Windows a
-// spawned tree is torn down with the process that started it, so this scenario does
-// not survive long enough to kill — measured, not assumed. `taskkill /T` also walks
-// parent links, which a dead leader no longer has. The group is what makes the
-// orphan reachable, and the group is POSIX.
+// POSIX only: on Windows the tree ends with the process that started it (measured), and `taskkill /T`
+// has no parent links to walk from a dead leader.
 test("the kill reaches a grandchild whose leader has already exited", posixOnly, async () => {
   const { child, grandchildPid, exited } = await startTree("leader-exits");
   try {
-    // The orphan case: Codex is gone, the command it started is not. Gating the kill
-    // on the direct child being alive is exactly what used to skip this.
     await exited;
     assert.equal(isChildAlive(child), false, "leader must be gone before the kill");
     await treeKill(child.pid, { childAlive: false });

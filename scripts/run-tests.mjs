@@ -1,8 +1,6 @@
-// Resolves the test file list here because no positional form of `node --test` works
-// across the supported range: Node 20 cannot expand globs, Node 22 does not accept a
-// directory, and neither cmd.exe nor PowerShell expands `test/*.test.js` for npm.
-// Extra node flags (e.g. --experimental-test-coverage) pass straight through, and test
-// files named after them (`npm test -- test/proc.test.js`) run in place of the full list.
+// Lists the test files itself: Node 20 expands no globs, Node 22 accepts no directory, and neither
+// cmd.exe nor PowerShell expands `test/*.test.js` for npm.
+// Node flags pass through, and test files named after them (`npm test -- test/proc.test.js`) replace the list.
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

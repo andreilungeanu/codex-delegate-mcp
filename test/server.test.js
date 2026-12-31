@@ -173,11 +173,8 @@ test("the schema leaves model and level unset, and only their fields name the de
 });
 
 test("the delegate description names only the fields a caller sets", () => {
-  // A rule that names some tuning fields reads as "keep these, choose the rest": with model,
-  // reasoningEffort and fast named, a fresh caller turned webSearch off and lowered
-  // timeoutMs for a one-line ask. A rule naming no field at all reads as "omit what the call
-  // can run without", which drops resumeThreadId from the skill's repair resume. So the
-  // description names what the workflow sets and covers every other field in one sentence.
+  // Callers read a rule that names some tuning fields as leave to choose the rest, and one that names no
+  // field as leave to drop resumeThreadId.
   const delegate = buildServer()._registeredTools.delegate;
   const callerSets = ["spec", "mode", "workspace", "resumeThreadId", "reviewTarget", "worktree", "images"];
   for (const field of Object.keys(delegate.inputSchema.shape)) {
@@ -348,11 +345,7 @@ test("an unknown delegate input is rejected instead of silently dropped", () => 
 });
 
 test("an unknowable exit code does not cost the caller the whole result", async () => {
-  // No outputSchema is declared, so nothing rejects a payload at runtime.
-  // This is the compensating check: strict, so a field delegate.js starts returning
-  // and delegateOutputShape never learned about fails here rather than shipping
-  // undocumented. An exitCode the shape rejects would throw away the thread id, the
-  // edited files and every warning — exactly what a killed-but-unreaped run must deliver.
+  // No tool declares an outputSchema, so this strict parse is what catches a field missing from the shape.
   const payload = await executeDelegate(
     { spec: "x", mode: "agent", workspace: process.cwd() },
     {
@@ -380,16 +373,11 @@ test("an unknowable exit code does not cost the caller the whole result", async 
   assert.equal(payload.threadId, "thr_immortal");
   assert.deepEqual(payload.filesReportedByEditTools, ["important.ts"]);
   assert.equal(payload.warnings.length, 1);
-  // The process never reported a code; the payload omits it rather than
-  // synthesizing one.
   assert.equal(payload.exitCode, undefined);
 });
 
 test("an unreadable CLI version does not cost the caller the whole result", async () => {
   // resolveCodex reports version: null when `codex --version` has no x.y.z.
-  // The documented shape is a string or an omitted field; sending null is the
-  // same class of failure as an unknowable exitCode — a client validating the
-  // shape throws away the thread id and the files over one unparsed string.
   const payload = await executeDelegate(
     { spec: "x", mode: "agent", workspace: process.cwd() },
     {
@@ -415,7 +403,6 @@ test("an unreadable CLI version does not cost the caller the whole result", asyn
   );
   assert.equal(payload.threadId, "thr_keep_me");
   assert.deepEqual(payload.filesReportedByEditTools, ["important.ts"]);
-  // The version could not be parsed; the payload omits it rather than sending null.
   assert.equal(payload.cliVersion, undefined);
 });
 
@@ -449,11 +436,8 @@ test("runDelegateTool survives a notify that throws synchronously", async () => 
   assert.equal(response.isError, undefined);
 });
 
-// The synchronous stub above never reaches the path that actually breaks: the SDK
-// declares notify async, so its rejection settles after the handler has
-// already returned. The assertion is the absence of an unhandled rejection — the
-// tool result is ok either way, which is what makes a result-only test pass against
-// code that exits the process in production.
+// The SDK's notify is async, so it rejects after the handler has returned. The result is ok either way;
+// the unhandled rejection is what would exit the server.
 test("runDelegateTool survives a notify that rejects asynchronously", async () => {
   const rejections = [];
   const onUnhandled = (err) => rejections.push(err);
@@ -522,12 +506,10 @@ async function shutDownBusyServer(name, shutDown) {
      setInterval(() => {}, 1000);`
   );
 
-  // The suite itself can be running inside a delegation, and the recursion marker is
-  // inherited through this spread: the server would then refuse its own delegate call
-  // and this test would wait out the whole spawn deadline for a worker that never came.
   // The server's own temp folder, so the delegation's folder can be looked for after the exit.
   const serverTmp = await mkdtemp(path.join(tmpdir(), `cdm-${name}-tmp-`));
   const env = { ...process.env, CODEX_DELEGATE_COMMAND: process.execPath, TEMP: serverTmp, TMP: serverTmp, TMPDIR: serverTmp };
+  // Set when the suite runs inside a delegation, and the server would refuse the call.
   delete env.CODEX_DELEGATE_DEPTH;
 
   const child = spawn(process.execPath, [serverPath], {

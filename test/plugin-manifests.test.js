@@ -14,10 +14,8 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (rel) => JSON.parse(readFileSync(resolve(ROOT, rel), "utf8"));
 const pkg = read("package.json");
 const pin = `codex-delegate-mcp@${pkg.version}`;
-// Copilot installs this whole repository as the plugin and spawns its server there. `npx -y <pin>`
-// in that folder matches the pin to this package.json, finds no node_modules/.bin, and the server
-// never starts. An npm alias spec has no package name, so npx skips the local match and fetches
-// the exact pinned version.
+// Copilot spawns the server inside its copy of this repository, where `npx -y <pin>` matches this
+// package.json, finds no node_modules/.bin and never starts it. An npm alias spec skips the local match.
 const npxPin = `npm:${pin}`;
 const pluginName = "codex-delegate";
 const serverName = "codex-delegate";
@@ -137,10 +135,8 @@ test("Antigravity plugin manifest and MCP config reference real files and outlas
 });
 
 test("Antigravity plugin manifest uses accepted schema fields", () => {
-  // The manifest schema sets additionalProperties: false and has no mcpServers field; servers
-  // live in mcp_config.json. Keep this contract in npm test so CI catches it without the
-  // Antigravity CLI installed.
-  // https://antigravity.google/docs/build-plugins
+  // The schema refuses unknown fields, mcpServers included: servers live in mcp_config.json. CI has no
+  // Antigravity CLI to check it with. https://antigravity.google/docs/build-plugins
   const allowed = new Set([
     "$schema", "name", "displayName", "description", "version", "disabled", "logo",
     "suggestedPrompts", "skills", "author", "homepage", "repository", "license", "keywords",
@@ -179,10 +175,8 @@ test("no host auto-discovery leak configs at conventional paths", () => {
   assert.ok(!existsSync(resolve(ROOT, "plugin.json")), "Copilot's manifest belongs in .github/plugin/");
 });
 
-// The probe carries the real dependency names so the sentinel is exercised on the
-// paths it ships against, and resolves them from local directories so the install is
-// offline and fast. An empty dependency set cannot tell a working hook from one that
-// exits 0 having installed nothing — npm writes a lockfile either way.
+// The real dependency names, resolved from local directories so the install is offline. With no
+// dependencies a hook that installs nothing passes too: npm writes a lockfile either way.
 const FIXTURES = { "@modelcontextprotocol/server": "sdk", zod: "zod" };
 
 const buildProbe = async (prepare) => {
@@ -229,10 +223,7 @@ test("the SessionStart hook keeps npm's output off stdout", async () => {
 });
 
 test("the dependency sentinel repairs every incomplete install", async () => {
-  // A half-finished install leaves directories behind. Skipping on their bare
-  // existence keeps the plugin broken on every later session, with the server still
-  // failing to import. Asserted by running the hook rather than by reading it: the
-  // source can name a path in a comment and still skip wrong.
+  // A half-finished install leaves directories behind, so their existence proves nothing.
   const complete = await buildProbe(async (root) => {
     for (const name of Object.keys(FIXTURES)) await placeDep(root, name, true);
   });

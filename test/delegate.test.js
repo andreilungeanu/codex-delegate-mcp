@@ -539,8 +539,6 @@ test("executeDelegate reports resumed:false, and nothing more, when a resume sta
     delegateOptions("thread-new")
   );
 
-  // A resume was requested, so resumed:false is the answer — and it is the whole
-  // answer; prose repeating the two thread ids the caller already has is noise.
   assert.equal(result.resumed, false);
   assert.equal(result.threadId, "thread-new");
   assert.equal(result.warnings, undefined);
@@ -885,8 +883,7 @@ test("an unadvertised model is checked before the worker is spawned", async () =
     }
   );
   assert.equal(spawned, false, "the point of the check is that no run starts");
-  // Without the bound the reader's own 8s default applies, which is longer than the API
-  // rejection this exists to beat — and nothing else would notice it was dropped.
+  // The reader's own default is 8 s, longer than the API takes to reject the model.
   assert.equal(seenOptions?.timeoutMs, 1000);
 });
 
